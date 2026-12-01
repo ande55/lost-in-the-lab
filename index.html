@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Tiny Professor Graybox</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=Space+Grotesk:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed 3D view; a CRT-style start card and a thin HUD float over it. Single dark look by design. */
+:root{
+  --bg:#0b1210; --panel:rgba(10,20,17,.88); --line:#2c4a40;
+  --fg:#e6f3e8; --dim:#9cb5a7; --accent:#ff8a1e; --ok:#7dff9a;
+  --display:"VT323","Courier New",monospace; --body:"Space Grotesk",system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);overflow:hidden}
+#wrap{position:relative;height:100%;overflow:hidden}
+#view{display:block;width:100%;height:100%;outline:none}
+#start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,10,8,.72);overflow:auto;padding-block:16px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.card{max-width:680px;width:100%;background:var(--panel);border:1px solid var(--line);padding:24px;display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--display);font-weight:400;font-size:44px;line-height:1;margin:0;color:var(--ok);letter-spacing:.04em;text-wrap:balance}
+.card p{margin:0;color:var(--dim);line-height:1.5;max-width:60ch}
+.cols{display:flex;flex-wrap:wrap;gap:16px}
+.cols>div{flex:1 1 240px;min-width:0}
+h2{font-family:var(--display);font-weight:400;font-size:22px;margin:0 0 6px;color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+dt{color:var(--fg);font-weight:600;white-space:nowrap} dd{margin:0;color:var(--dim)}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+button{font-family:var(--display);font-size:24px;letter-spacing:.06em;padding:8px 20px;cursor:pointer;
+  background:var(--accent);color:#1a0d00;border:0}
+button.alt{background:transparent;color:var(--ok);border:1px solid var(--ok)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+#vrnote{font-size:13px;color:var(--dim)}
+#hud{position:absolute;left:0;right:0;bottom:0;pointer-events:none;display:flex;justify-content:space-between;gap:12px;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  font-family:var(--display);font-size:20px;color:var(--dim)}
+#toast{position:absolute;left:50%;top:14%;transform:translateX(-50%);max-width:min(90%,620px);text-align:center;
+  font-family:var(--display);font-size:28px;line-height:1.1;color:var(--ok);background:var(--panel);border:1px solid var(--line);padding:10px 18px;pointer-events:none}
+#cross{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid var(--dim);border-radius:50%;pointer-events:none}
+#cross.hit{border-color:var(--ok)}
+</style>
+
+<div id="wrap">
+  <canvas id="view" tabindex="0"></canvas>
+  <div id="cross" hidden></div>
+  <div id="toast" hidden></div>
+  <div id="hud" hidden><span id="hudL"></span><span id="hudR"></span></div>
+  <div id="start">
+    <div class="card">
+      <h1>TINY PROFESSOR // GRAYBOX 01</h1>
+      <p>You are 4 cm tall. The switch that broke off the machine is on the top shelf, under the red beacon. Anything orange can be climbed. Find the paperclip and the string to build a grapple.</p>
+      <div class="cols">
+        <div>
+          <h2>Quest 3</h2>
+          <dl>
+            <dt>Left stick</dt><dd>Walk (click to sprint)</dd>
+            <dt>Right stick</dt><dd>Snap turn</dd>
+            <dt>A / X</dt><dd>Jump</dd>
+            <dt>Grip</dt><dd>Grab orange and pull to climb; pick up items</dd>
+            <dt>Let go</dt><dd>With your head above a ledge, to step onto it</dd>
+            <dt>Trigger</dt><dd>Fire grapple, hold to reel in</dd>
+          </dl>
+        </div>
+        <div>
+          <h2>Keyboard preview</h2>
+          <dl>
+            <dt>WASD / mouse</dt><dd>Walk and look (Shift sprints)</dd>
+            <dt>Space</dt><dd>Jump; step onto a ledge while climbing</dd>
+            <dt>Hold E</dt><dd>Climb orange (W up, S down)</dd>
+            <dt>Click / F</dt><dd>Fire grapple, hold to reel in</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="btns">
+        <button id="btnVR" disabled>ENTER VR</button>
+        <button id="btnPlay" class="alt">PLAY ON THIS SCREEN</button>
+      </div>
+      <div id="vrnote">Checking for a headset…</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+
+// ---------- tuning ----------
+const S = 40;                 // 1 real metre = 40 player metres (player is ~4 cm tall)
+const WALK = 5, SPRINT = 9, JUMP = 7, GRAV = 20;
+const GRAPPLE_RANGE = 30, GRAPPLE_SPEED = 16;
+const HW = 0.25;              // body half-width
+const START = [4.2, 5.3];     // real-metre floor position
+
+// ---------- renderer ----------
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.xr.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1210);
+scene.fog = new THREE.Fog(0x1c2c27, 160, 700);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 1500);
+const rig = new THREE.Group();
+rig.add(camera); scene.add(rig);
+camera.position.set(0, 1.6, 0);
+rig.position.set(START[0] * S, 0, START[1] * S);
+scene.add(new THREE.HemisphereLight(0xdfeee6, 0x4a3c28, 1.5));
+const sun = new THREE.DirectionalLight(0xfff0d0, 1.6); sun.position.set(0.5, 1, 0.35); scene.add(sun);
+
+function resize() {
+  if (renderer.xr.isPresenting) return;
+  const w = canvas.clientWidth || 800, h = canvas.clientHeight || 600;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ---------- level building (all coordinates in real metres) ----------
+const cols = [];
+const mats = {};
+const M = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
+const GLOW = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
+const C = { wall: 0x6f9a8c, wall2: 0x5d8477, wood: 0xb07a3a, wood2: 0x94642c, top: 0x4a4a52, metal: 0x8a8f98,
+  card: 0xb98a55, climb: 0xff8a1e, door: 0xa8322a, coat: 0xe8e4d8, beige: 0xcfc6ad, dark: 0x2a2a2e, book: 0x5a6fa0, cream: 0xd8cfb4 };
+
+function addCol(x0, y0, z0, x1, y1, z1, climb) {
+  const c = { x0: x0 * S, y0: y0 * S, z0: z0 * S, x1: x1 * S, y1: y1 * S, z1: z1 * S, climb: !!climb };
+  cols.push(c); return c;
+}
+function B(x0, y0, z0, x1, y1, z1, color, o = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) * S, (y1 - y0) * S, (z1 - z0) * S), o.mat || M(o.climb ? C.climb : color));
+  m.position.set((x0 + x1) / 2 * S, (y0 + y1) / 2 * S, (z0 + z1) / 2 * S);
+  if (o.hidden) m.visible = false;
+  scene.add(m);
+  if (o.solid !== false) addCol(x0, y0, z0, x1, y1, z1, o.climb);
+  return m;
+}
+function Cyl(x, y, z, r, h, color, o = {}) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * S * (o.taper || 1), r * S, h * S, 14), o.mat || M(color));
+  m.position.set(x * S, (y + h / 2) * S, z * S); scene.add(m);
+  if (o.solid !== false) addCol(x - r, y, z - r, x + r, y + h, z + r, false);
+  return m;
+}
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// floor
+{
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
+  g.fillStyle = '#8f8b80'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '40,38,34' : '210,205,190'},${0.08 + rnd() * 0.18})`; g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 3, 1 + rnd() * 3); }
+  g.strokeStyle = 'rgba(0,0,0,.07)'; g.lineWidth = 1;
+  for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(i * 512 / 12, 0); g.lineTo(i * 512 / 12, 512); g.moveTo(0, i * 512 / 12); g.lineTo(512, i * 512 / 12); g.stroke(); }
+  g.strokeStyle = '#55524b'; g.lineWidth = 10; g.strokeRect(0, 0, 512, 512);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8 / 0.3, 6 / 0.3);
+  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(8 * S, 6 * S), new THREE.MeshLambertMaterial({ map: t }));
+  f.rotation.x = -Math.PI / 2; f.position.set(4 * S, 0, 3 * S); scene.add(f);
+  addCol(-1, -0.5, -1, 9, 0, 7);
+}
+// room shell
+B(-0.2, 0, -0.2, 0, 2.8, 6.2, C.wall); B(0, 0, -0.2, 8, 2.8, 0, C.wall);
+B(8, 0, -0.2, 8.2, 2.8, 6.2, C.wall2); B(0, 0, 6, 8, 2.8, 6.2, C.wall2);
+B(0, 2.8, 0, 8, 2.9, 6, C.dark, { solid: false });
+for (const [x, z] of [[1.5, 1.2], [1.5, 3.8], [5, 1.0], [5, 4.2]]) B(x - 0.6, 2.45, z - 0.08, x + 0.6, 2.5, z + 0.08, 0, { solid: false, mat: GLOW(0xfff2c8) });
+
+// wall bench (along wall x=0)
+B(0, 0, 0.4, 0.6, 0.86, 5.0, C.wood); B(0, 0.86, 0.4, 0.6, 0.9, 5.0, C.top);
+B(0.6, 0, 2.0, 0.61, 0.9, 2.4, 0, { climb: true });                 // drawer stack you can climb
+B(0.08, 0.9, 3.6, 0.5, 1.25, 4.2, C.beige);                          // oscilloscope
+B(0.5, 0.98, 3.68, 0.505, 1.2, 3.98, 0, { solid: false, mat: GLOW(0x39ff7a) });
+B(0.1, 0.9, 2.9, 0.4, 0.94, 3.2, C.dark); B(0.2, 0.94, 3.0, 0.28, 1.3, 3.08, C.dark); B(0.2, 1.24, 3.0, 0.42, 1.3, 3.08, C.dark); // microscope
+for (let i = 0; i < 4; i++) B(0.08, 0.9, 1.5 + i * 0.06, 0.3, 1.14 - (i % 2) * 0.03, 1.55 + i * 0.06, [C.book, 0x8a4a3a, 0x4a7a5a, C.cream][i]);
+Cyl(0.3, 0.9, 0.9, 0.07, 0.16, 0xe0a030, { taper: 0.4 }); Cyl(0.25, 0.9, 4.6, 0.05, 0.11, 0xdddddd);
+B(0, 1.5, 0.6, 0.35, 2.2, 2.4, C.cream); B(0, 1.45, 3.9, 0.35, 2.0, 4.9, C.cream);   // wall cabinets
+B(0, 1.2, 2.7, 0.02, 1.9, 3.6, 0xa9773f, { solid: false });                          // cork board
+
+// island bench with the blast crater
+B(3.0, 0, 2.4, 4.6, 0.86, 3.4, C.wood2); B(3.0, 0.86, 2.4, 4.6, 0.9, 3.4, C.top);
+B(3.4, 0, 3.4, 3.43, 0.9, 3.43, 0, { climb: true });                 // power cable: the no-tools way up
+B(3.9, 0.3, 3.4, 4.5, 0.5, 3.75, C.wood); B(3.9, 0.3, 3.75, 4.5, 0.5, 3.76, 0, { climb: true });   // open drawer 1
+B(3.9, 0.52, 3.4, 4.5, 0.7, 3.58, C.wood); B(3.9, 0.52, 3.58, 4.5, 0.7, 3.59, 0, { climb: true }); // open drawer 2
+B(3.9, 0.7, 3.4, 4.5, 0.9, 3.41, 0, { climb: true });                                               // top drawer front
+{
+  const crater = new THREE.Mesh(new THREE.CircleGeometry(0.28 * S, 20), new THREE.MeshBasicMaterial({ color: 0x0c0c0e }));
+  crater.rotation.x = -Math.PI / 2; crater.position.set(3.6 * S, 0.9 * S + 0.05, 2.95 * S); scene.add(crater);
+}
+Cyl(4.0, 0.9, 2.7, 0.08, 0.2, 0x3aa0ff, { taper: 0.35 }); Cyl(3.75, 0.9, 2.62, 0.06, 0.15, 0xe07020, { taper: 0.4 });
+Cyl(4.3, 0.9, 3.0, 0.05, 0.12, 0x9aa0a8); B(3.15, 0.9, 2.55, 3.4, 0.93, 2.9, 0xf0ede4);
+// stool
+Cyl(2.6, 0.6, 3.3, 0.17, 0.04, C.wood);
+for (const [dx, dz] of [[-.12, -.12], [.12, -.12], [-.12, .12], [.12, .12]]) B(2.6 + dx - .015, 0, 3.3 + dz - .015, 2.6 + dx + .015, 0.6, 3.3 + dz + .015, 0, { climb: true });
+// desk, bins
+B(0.8, 0.72, 4.5, 2.3, 0.76, 5.3, C.wood); B(0.8, 0, 4.5, 0.84, 0.72, 5.3, C.wood2); B(2.26, 0, 4.5, 2.3, 0.72, 5.3, C.wood2); B(0.84, 0.1, 4.5, 2.26, 0.72, 4.54, C.wood2);
+B(1.2, 0.76, 4.7, 1.5, 0.84, 4.95, C.book); Cyl(1.9, 0.76, 5.0, 0.045, 0.1, 0xdddddd);
+B(0.1, 0, 5.3, 0.4, 0.4, 5.6, C.metal); B(2.6, 0, 5.45, 2.9, 0.4, 5.75, C.metal);
+// door, lab coat (fabric is climbable)
+B(0.5, 0, 0, 1.4, 2.05, 0.04, C.door); B(1.55, 0.05, 0, 1.9, 1.6, 0.06, C.coat, { mat: M(C.coat) });
+cols[cols.length - 1].climb = true;
+
+// shelving along wall z=0. Uprights are climbable only above the second shelf.
+const SH = [0.25, 0.8, 1.35, 1.9];
+for (const y of SH) { B(2.2, y, 0.05, 7.0, y + 0.03, 0.55, C.metal); cols[cols.length - 1].climb = true; B(2.2, y, 0.55, 7.0, y + 0.03, 0.556, 0, { solid: false, mat: M(C.climb) }); }
+for (const x of [2.2, 4.6, 7.0]) {
+  B(x - 0.025, 0, 0.53, x + 0.025, 0.8, 0.58, C.metal); B(x - 0.025, 0.8, 0.53, x + 0.025, 2.2, 0.58, 0, { climb: true });
+  B(x - 0.025, 0, 0.02, x + 0.025, 2.2, 0.07, C.metal);
+}
+const stock = [ // [shelf, x0, x1, z0, z1, height, colour]
+  [0, 2.5, 3.2, 0.1, 0.5, 0.3, C.card], [0, 3.6, 4.2, 0.1, 0.45, 0.25, C.metal], [0, 5.0, 5.9, 0.1, 0.5, 0.35, C.card], [0, 6.2, 6.8, 0.15, 0.5, 0.2, 0x8a3a30],
+  [1, 2.4, 2.9, 0.1, 0.4, 0.3, C.card], [1, 3.3, 4.3, 0.1, 0.5, 0.28, C.card], [1, 5.6, 6.3, 0.1, 0.35, 0.3, C.beige],
+  [2, 2.6, 3.4, 0.1, 0.5, 0.3, C.metal], [2, 4.9, 5.5, 0.1, 0.4, 0.35, C.beige], [2, 6.0, 6.7, 0.2, 0.55, 0.25, C.card],
+  [3, 6.1, 6.6, 0.05, 0.4, 0.3, C.card], [3, 5.1, 5.7, 0.2, 0.55, 0.28, 0x6a7f96], [3, 3.7, 4.3, 0.05, 0.4, 0.3, C.card], [3, 3.0, 3.4, 0.25, 0.55, 0.22, C.card],
+];
+for (const [s, x0, x1, z0, z1, h, col] of stock) B(x0, SH[s] + 0.03, z0, x1, SH[s] + 0.03 + h, z1, col);
+Cyl(4.75, 1.93, 0.3, 0.1, 0.03, C.metal); Cyl(4.75, 1.96, 0.3, 0.015, 0.2, C.metal, { solid: false }); Cyl(4.75, 2.1, 0.3, 0.14, 0.04, 0x9aa0a8, { solid: false }).rotation.x = Math.PI / 2; // fan
+// cardboard box on the floor and the rolling cart
+B(5.2, 0, 0.9, 5.7, 0.3, 1.4, C.card); B(5.2, 0, 1.4, 5.7, 0.3, 1.41, 0, { climb: true });
+B(5.9, 0.64, 0.8, 6.5, 0.7, 1.3, C.metal); B(5.9, 0.26, 0.8, 6.5, 0.3, 1.3, C.metal);
+for (const [x, z] of [[5.9, 0.8], [6.47, 0.8], [5.9, 1.27], [6.47, 1.27]]) B(x, 0, z, x + 0.03, 0.64, z + 0.03, 0x9aa0a8);
+Cyl(6.3, 0.7, 1.1, 0.05, 0.14, 0x3aa0ff, { taper: 0.4 });
+
+// floor dressing: papers, floor cable, puddle
+{
+  const pg = new THREE.PlaneGeometry(0.21 * S, 0.297 * S), pm = new THREE.MeshLambertMaterial({ color: 0xf2efe6, side: THREE.DoubleSide });
+  for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(pg, pm); m.rotation.set(-Math.PI / 2, 0, rnd() * 6.3); m.position.set((2.2 + rnd() * 4.2) * S, 0.03 + i * 0.002, (3.7 + rnd() * 2) * S); scene.add(m); }
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.03 * S, 0.03 * S, 1.9 * S), M(C.climb)); cab.position.set(4.2 * S, 0.6, 4.0 * S); cab.rotation.y = 0.95; scene.add(cab);
+}
+const PUDDLE = { x: 4.75 * S, z: 4.35 * S, r: 0.42 * S };
+{ const p = new THREE.Mesh(new THREE.CircleGeometry(PUDDLE.r, 24), new THREE.MeshBasicMaterial({ color: 0x3aa0ff, transparent: true, opacity: 0.6 })); p.rotation.x = -Math.PI / 2; p.position.set(PUDDLE.x, 0.04, PUDDLE.z); scene.add(p); }
+
+// the goal: switch on the top shelf, with a beacon you can see from the floor
+const SWITCH = new THREE.Vector3(2.65 * S, 1.93 * S + 0.5, 0.3 * S);
+{
+  const s = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5), GLOW(0xff3030)); s.position.copy(SWITCH); scene.add(s);
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 30, 10), new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.22, fog: false, depthWrite: false }));
+  b.position.copy(SWITCH).y += 15; scene.add(b);
+}
+
+// text panels
+function label(lines, w, h, px, color = '#7dff9a', bg = 'rgba(10,20,17,.92)') {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  tex.draw = ls => { g.clearRect(0, 0, w, h); g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = color; g.font = `${px}px "VT323","Courier New",monospace`; g.textBaseline = 'top';
+    ls.forEach((l, i) => g.fillText(l, 24, 16 + i * px * 1.15)); tex.needsUpdate = true; };
+  tex.draw(lines); return tex;
+}
+{ // the professor's note, standing in front of the start
+  const t = label(['NOTE TO SELF (IF SHRUNK):', '', 'L-STICK walk   R-STICK turn   A jump', 'GRIP on ORANGE = climb', 'Head above a ledge, let go = step up', 'PAPERCLIP + STRING held together', '   = GRAPPLE (trigger, 30 m)', 'String is up on the island bench.', 'SWITCH: top shelf, red beacon.'], 1024, 512, 46, '#22313a', '#f4e98a');
+  const n = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.5), new THREE.MeshBasicMaterial({ map: t }));
+  n.position.set(START[0] * S, 2.2, (START[1] - 0.2) * S); scene.add(n);
+}
+const vrToastTex = label([''], 1024, 256, 52);
+const vrToast = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: vrToastTex, transparent: true, depthTest: false, fog: false }));
+vrToast.position.set(0, -0.35, -1.8); vrToast.visible = false; vrToast.renderOrder = 10; camera.add(vrToast);
+
+// ---------- items and crafting ----------
+function itemMesh(kind) {
+  const g = new THREE.Group();
+  if (kind === 'clip') { const m = M(0xc8ccd4); for (const [x, y, w, h] of [[-.15, .6, .06, 1.2], [.15, .65, .06, 1.1], [0, 1.2, .36, .06], [0, .05, .36, .06]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, .06), m); b.position.set(x, y, 0); g.add(b); } }
+  else { const b = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 14), M(0xe9e2c8)); b.position.y = 0.8; g.add(b); const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .8, .05), M(0xe9e2c8)); st.position.y = .4; g.add(st); }
+  return g;
+}
+const items = [
+  { id: 'clip', name: 'PAPERCLIP', mesh: itemMesh('clip'), at: [4.38 * S, 0, 5.12 * S] },
+  { id: 'string', name: 'STRING', mesh: itemMesh('string'), at: [3.5 * S, 0.9 * S, 3.2 * S] },
+];
+for (const it of items) { it.mesh.position.set(...it.at); scene.add(it.mesh); it.got = false; it.hand = null; }
+let hasGrapple = false, won = false;
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+let toastT = 0;
+function toast(msg, secs = 5) { $('toast').textContent = msg; $('toast').hidden = false; const ls = ['']; for (const w of msg.split(' ')) { if ((ls[ls.length - 1] + ' ' + w).length > 42) ls.push(w); else ls[ls.length - 1] = (ls[ls.length - 1] + ' ' + w).trim(); }
+  vrToastTex.draw(ls); vrToast.visible = renderer.xr.isPresenting; toastT = secs; }
+function hud() { $('hudL').textContent = hasGrapple ? 'GRAPPLE READY' : `PARTS ${items.filter(i => i.got).length}/2`; $('hudR').textContent = `HEIGHT ${(rig.position.y / S * 100).toFixed(0)} cm`; }
+
+// ---------- collision helpers ----------
+const ov = (c, x0, y0, z0, x1, y1, z1) => x0 < c.x1 && x1 > c.x0 && y0 < c.y1 && y1 > c.y0 && z0 < c.z1 && z1 > c.z0;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const p = new THREE.Vector3(), p0 = new THREE.Vector3(), head = new THREE.Vector3(), vel = new THREE.Vector3();
+let grounded = false, bodyH = 1.7;
+
+function moveBody(dx, dy, dz) {
+  const e = 0.001;
+  p.x += dx;
+  for (const c of cols) if (ov(c, p.x - HW, p.y + e, p.z - HW, p.x + HW, p.y + bodyH, p.z + HW)) {
+    if (grounded && c.y1 - p.y <= 0.5) { p.y = c.y1; continue; }
+    p.x = dx > 0 ? c.x0 - HW : c.x1 + HW; vel.x = 0;
+  }
+  p.z += dz;
+  for (const c of cols) if (ov(c, p.x - HW, p.y + e, p.z - HW, p.x + HW, p.y + bodyH, p.z + HW)) {
+    if (grounded && c.y1 - p.y <= 0.5) { p.y = c.y1; continue; }
+    p.z = dz > 0 ? c.z0 - HW : c.z1 + HW; vel.z = 0;
+  }
+  p.y += dy; grounded = false;
+  for (const c of cols) if (ov(c, p.x - HW, p.y, p.z - HW, p.x + HW, p.y + bodyH, p.z + HW)) {
+    if (dy <= 0) { p.y = c.y1; grounded = true; } else p.y = c.y0 - bodyH;
+    vel.y = 0;
+  }
+}
+function unstuck() {
+  for (let n = 0; n < 5; n++) {
+    let hit = false;
+    for (const c of cols) if (ov(c, p.x - HW, p.y + 0.001, p.z - HW, p.x + HW, p.y + bodyH, p.z + HW)) {
+      hit = true;
+      const ax = p.x + HW - c.x0, bx = c.x1 - (p.x - HW), az = p.z + HW - c.z0, bz = c.z1 - (p.z - HW);
+      const m = Math.min(ax, bx, az, bz);
+      if (m > 0.12 && c.y1 - p.y <= bodyH + 1.2) p.y = c.y1;
+      else if (m === ax) p.x -= ax; else if (m === bx) p.x += bx; else if (m === az) p.z -= az; else p.z += bz;
+    }
+    if (!hit) break;
+  }
+}
+function pushOutHead(h) { // keeps the head out of geometry while climbing; returns the correction
+  const out = new THREE.Vector3(), r = 0.25;
+  for (const c of cols) if (ov(c, h.x - r + out.x, h.y - r + out.y, h.z - r + out.z, h.x + r + out.x, h.y + 0.15 + out.y, h.z + r + out.z)) {
+    const x = h.x + out.x, y = h.y + out.y, z = h.z + out.z;
+    const d = [[x + r - c.x0, -1, 0, 0], [c.x1 - (x - r), 1, 0, 0], [y + 0.15 - c.y0, 0, -1, 0], [c.y1 - (y - r), 0, 1, 0], [z + r - c.z0, 0, 0, -1], [c.z1 - (z - r), 0, 0, 1]];
+    d.sort((a, b) => a[0] - b[0]); const k = d[0];
+    out.x += k[1] * k[0]; out.y += k[2] * k[0]; out.z += k[3] * k[0];
+  }
+  return out;
+}
+function nearClimb(x, y, z, r) { for (const c of cols) if (c.climb && ov(c, x - r, y - r, z - r, x + r, y + r, z + r)) return c; return null; }
+function findLedge(x, z, yLo, yHi, reach) {
+  let best = null;
+  for (const c of cols) if (c.y1 >= yLo && c.y1 <= yHi && x > c.x0 - reach && x < c.x1 + reach && z > c.z0 - reach && z < c.z1 + reach && (!best || c.y1 > best.y1)) best = c;
+  return best;
+}
+function standOn(c, x, z) {
+  const ix = Math.min(0.35, (c.x1 - c.x0) / 2), iz = Math.min(0.35, (c.z1 - c.z0) / 2);
+  p.set(clamp(x, c.x0 + ix, c.x1 - ix), c.y1, clamp(z, c.z0 + iz, c.z1 - iz));
+  vel.set(0, 0, 0); grounded = true; unstuck();
+}
+function rayCast(o, d, max) {
+  let best = null, bt = max;
+  for (const c of cols) {
+    let t0 = 0, t1 = bt, okay = true;
+    for (const [a, lo, hi] of [['x', c.x0, c.x1], ['y', c.y0, c.y1], ['z', c.z0, c.z1]]) {
+      if (Math.abs(d[a]) < 1e-8) { if (o[a] < lo || o[a] > hi) { okay = false; break; } continue; }
+      let ta = (lo - o[a]) / d[a], tb = (hi - o[a]) / d[a]; if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) { okay = false; break; }
+    }
+    if (okay && t0 < bt) { bt = t0; best = c; }
+  }
+  return best ? { t: bt, c: best, point: new THREE.Vector3().copy(o).addScaledVector(d, bt) } : null;
+}
+
+// ---------- input ----------
+const keys = {}; let started = false, dragging = false, pitch = 0, mouseFire = false;
+addEventListener('keydown', e => { keys[e.code] = true; if (started && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+canvas.addEventListener('mousedown', e => {
+  if (!started) return;
+  if (document.pointerLockElement === canvas) { if (e.button === 0) mouseFire = true; }
+  else { dragging = true; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (_) {} }
+});
+addEventListener('mouseup', () => { dragging = false; mouseFire = false; });
+addEventListener('mousemove', e => {
+  if (!started || renderer.xr.isPresenting) return;
+  if (document.pointerLockElement !== canvas && !dragging) return;
+  rig.rotation.y -= e.movementX * 0.0025; pitch = clamp(pitch - e.movementY * 0.0025, -1.5, 1.5); camera.rotation.x = pitch;
+});
+
+const hands = [0, 1].map(i => {
+  const c = renderer.xr.getController(i); rig.add(c);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.14), M(0xe8c8a0)); c.add(palm);
+  const aim = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
+  aim.visible = false; c.add(aim);
+  const h = { c, aim, src: null, pg: false, pt: false, last: new THREE.Vector3(), item: null, w: new THREE.Vector3() };
+  c.addEventListener('connected', e => { h.src = e.data; });
+  c.addEventListener('disconnected', () => { h.src = null; });
+  return h;
+});
+function pad(h) {
+  const g = h.src && h.src.gamepad; if (!g) return null;
+  const b = i => !!(g.buttons[i] && g.buttons[i].pressed);
+  return { side: h.src.handedness, trig: b(0), grip: b(1), stick: b(3), a: b(4), x: g.axes[2] || 0, y: g.axes[3] || 0 };
+}
+
+// ---------- game state ----------
+const grapple = { on: false, anchor: new THREE.Vector3(), col: null, hand: null, stall: 0 };
+const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xe9e2c8 }));
+rope.frustumCulled = false; rope.visible = false; scene.add(rope);
+let climbHand = null, snapReady = true, jumpHeld = false, fireHeld = false, deskClimb = null;
+const fling = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+function syncStart() {
+  rig.updateMatrixWorld(true); camera.getWorldPosition(head);
+  bodyH = renderer.xr.isPresenting ? Math.max(0.6, camera.position.y + 0.1) : 1.7;
+  p.set(head.x, rig.position.y, head.z); p0.copy(p);
+}
+function syncEnd() { rig.position.x += p.x - p0.x; rig.position.z += p.z - p0.z; rig.position.y = p.y; }
+
+function craft() {
+  hasGrapple = true;
+  for (const it of items) { it.got = true; it.mesh.removeFromParent(); if (it.hand) it.hand.item = null; }
+  for (const h of hands) h.aim.visible = true;
+  toast('PAPERCLIP + STRING = GRAPPLE. Aim and hold trigger (or click).', 7);
+}
+function fire(origin, dir, hand) {
+  const hit = rayCast(origin, dir, GRAPPLE_RANGE);
+  if (!hit) { toast('Out of range (30 m)', 1.5); return; }
+  grapple.on = true; grapple.anchor.copy(hit.point); grapple.col = hit.c; grapple.hand = hand; grapple.stall = 0; rope.visible = true;
+}
+function release() { grapple.on = false; rope.visible = false; }
+
+function update(dt) {
+  const vr = renderer.xr.isPresenting;
+  let mx = 0, mz = 0, sprint = false, jump = false, fireNow = false, fireOrigin = null, fireDir = null, fireHand = null, gripAny = false;
+
+  if (vr) {
+    let a = false, trig = false;
+    for (const h of hands) {
+      const s = pad(h); if (!s) continue;
+      h.c.getWorldPosition(h.w);
+      if (s.side === 'left') { mx = Math.abs(s.x) > 0.15 ? s.x : 0; mz = Math.abs(s.y) > 0.15 ? -s.y : 0; sprint = s.stick; }
+      if (s.side === 'right') {
+        if (Math.abs(s.x) > 0.6 && snapReady) { // snap turn about the head
+          const ang = -Math.sign(s.x) * Math.PI / 6; tmp.set(camera.position.x, 0, camera.position.z).applyAxisAngle(UP, rig.rotation.y);
+          tmp2.copy(tmp).applyAxisAngle(UP, ang); rig.position.add(tmp).sub(tmp2); rig.rotation.y += ang; snapReady = false;
+        } else if (Math.abs(s.x) < 0.3) snapReady = true;
+      }
+      a = a || s.a; gripAny = gripAny || s.grip;
+      if (s.grip && !h.pg) {
+        const it = items.find(i => !i.got && !i.hand && i.mesh.getWorldPosition(tmp).setY(tmp.y + 0.6).distanceTo(h.w) < 1.0);
+        if (it) { it.hand = h; h.item = it; h.c.add(it.mesh); it.mesh.position.set(0, -0.5, -0.05); toast(it.name + ' in hand. Hold it against the other part.', 4); }
+        else if (nearClimb(h.w.x, h.w.y, h.w.z, 0.4)) { climbHand = h; h.last.copy(h.c.position); release(); }
+      }
+      if (!s.grip && h.pg) {
+        if (h.item) { const it = h.item; scene.attach(it.mesh); it.mesh.position.y = rig.position.y; it.mesh.rotation.set(0, 0, 0); it.hand = null; h.item = null; }
+        if (climbHand === h) {
+          const o = hands.find(k => k !== h && k.pg && nearClimb(k.w.x, k.w.y, k.w.z, 0.4));
+          if (o) { climbHand = o; o.last.copy(o.c.position); } else { climbHand = null; h.letGo = true; }
+        }
+      }
+      h.pg = s.grip;
+      if (s.trig && hasGrapple) { trig = true; if (!h.pt && !grapple.on) { fireNow = true; fireOrigin = h.w.clone(); fireDir = new THREE.Vector3(0, 0, -1).transformDirection(h.c.matrixWorld); fireHand = h; } }
+      if (!s.trig && h.pt && grapple.hand === h) release();
+      h.pt = s.trig;
+      if (hasGrapple) { // aim line
+        const d = tmp.set(0, 0, -1).transformDirection(h.c.matrixWorld), hit = rayCast(h.w, d, GRAPPLE_RANGE), len = hit ? hit.t : 6;
+        h.aim.scale.z = len; h.aim.position.z = -len / 2; h.aim.material.color.set(hit ? 0x7dff9a : 0xffffff);
+      }
+    }
+    if (items[0].hand && items[1].hand && items[0].hand.w.distanceTo(items[1].hand.w) < 0.6) craft();
+    jump = a && !jumpHeld; jumpHeld = a;
+  } else {
+    mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    sprint = keys.ShiftLeft || keys.ShiftRight; jump = !!keys.Space && !jumpHeld; jumpHeld = !!keys.Space;
+    const f = mouseFire || !!keys.KeyF;
+    if (hasGrapple) {
+      camera.getWorldPosition(tmp); camera.getWorldDirection(tmp2);
+      $('cross').classList.toggle('hit', !!rayCast(tmp, tmp2, GRAPPLE_RANGE));
+      if (f && !fireHeld && !grapple.on) { fireNow = true; fireOrigin = tmp.clone(); fireDir = tmp2.clone(); }
+      if (!f && grapple.on) release();
+    }
+    fireHeld = f;
+  }
+  if (fireNow) fire(fireOrigin, fireDir, fireHand);
+
+  // --- VR hand-over-hand climbing ---
+  if (vr && climbHand) {
+    tmp.copy(climbHand.last).sub(climbHand.c.position).applyAxisAngle(UP, rig.rotation.y);
+    rig.position.add(tmp); climbHand.last.copy(climbHand.c.position);
+    fling.lerp(tmp2.copy(tmp).divideScalar(Math.max(dt, 0.001)), 0.5); vel.set(0, 0, 0); grounded = false;
+    rig.updateMatrixWorld(true); camera.getWorldPosition(head); rig.position.add(pushOutHead(head));
+    if (rig.position.y < 0) rig.position.y = 0;
+    return;
+  }
+  syncStart();
+  const letGo = hands.some(h => h.letGo); hands.forEach(h => h.letGo = false);
+  if (letGo) {
+    const l = findLedge(p.x, p.z, p.y + 0.4, head.y - 0.15, 2.0);
+    if (l) standOn(l, p.x, p.z); else { vel.copy(fling).clampLength(0, 9); unstuck(); }
+    fling.set(0, 0, 0);
+  }
+
+  camera.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1); fwd.normalize(); right.set(-fwd.z, 0, fwd.x);
+  const touching = !vr && keys.KeyE ? nearClimb(p.x, p.y + bodyH / 2, p.z, 0.75) : null;
+
+  if (grapple.on) {
+    tmp.set(grapple.anchor.x - p.x, grapple.anchor.y - (p.y + 1.2), grapple.anchor.z - p.z);
+    const dist = tmp.length(), before = tmp2.copy(p);
+    if (dist > 1.0) { vel.copy(tmp).multiplyScalar(GRAPPLE_SPEED / dist); moveBody(vel.x * dt, vel.y * dt, vel.z * dt); }
+    grapple.stall = before.distanceTo(p) < GRAPPLE_SPEED * dt * 0.25 ? grapple.stall + dt : 0;
+    if (dist <= 2.5 || grapple.stall > 0.15) {
+      const c = grapple.col;
+      const a = grapple.anchor, edge = Math.min(a.x - c.x0, c.x1 - a.x, a.z - c.z0, c.z1 - a.z); // how far in from the lip the hook landed
+      let l = (c.y1 >= p.y - 1.6 && c.y1 <= p.y + bodyH + 2.5 && dist < 4 && edge < 10) ? c : null;
+      if (!l && dist <= 2.5) l = findLedge(p.x, p.z, p.y - 1.6, p.y + bodyH + 0.6, 1.3);
+      if (l) { standOn(l, grapple.anchor.x, grapple.anchor.z); release(); }
+      else if (dist <= 1.0) vel.set(0, 0, 0);
+    }
+  } else if (touching) { // keyboard climbing
+    deskClimb = touching; vel.set(0, 0, 0);
+    if (jump) { const l = findLedge(p.x, p.z, p.y + 0.2, p.y + bodyH + 0.3, 2.5); if (l) standOn(l, p.x, p.z); else vel.set(-fwd.x * 3, 4, -fwd.z * 3); }
+    else {
+      moveBody(right.x * mx * 2 * dt, mz * 4 * dt, right.z * mx * 2 * dt);
+      if (mz > 0 && p.y >= touching.y1 - 0.3) standOn(touching, p.x, p.z);
+    }
+  } else {
+    const inPuddle = grounded && p.y < 0.5 && Math.hypot(p.x - PUDDLE.x, p.z - PUDDLE.z) < PUDDLE.r;
+    const sp = (sprint ? SPRINT : WALK) * (inPuddle ? 0.45 : 1);
+    tmp.set(fwd.x * mz + right.x * mx, 0, fwd.z * mz + right.z * mx); if (tmp.lengthSq() > 1) tmp.normalize(); tmp.multiplyScalar(sp);
+    if (grounded) { vel.x = tmp.x; vel.z = tmp.z; if (jump) { vel.y = JUMP; grounded = false; } }
+    else { const k = Math.min(1, 3 * dt); vel.x += (tmp.x - vel.x) * k; vel.z += (tmp.z - vel.z) * k; }
+    vel.y = Math.max(vel.y - GRAV * dt, -45);
+    const wasGrounded = grounded;
+    moveBody(vel.x * dt, vel.y * dt, vel.z * dt);
+    if (wasGrounded && !grounded && vel.y <= 0) { /* walked off an edge: fall naturally */ }
+  }
+  syncEnd();
+
+  // --- pickups, goal, rope ---
+  if (!vr) for (const it of items) if (!it.got && Math.hypot(it.mesh.position.x - p.x, it.mesh.position.z - p.z) < 1.6 && Math.abs(it.mesh.position.y - p.y) < 2.5) {
+    it.got = true; it.mesh.removeFromParent();
+    if (items.every(i => i.got)) craft(); else toast(it.name + ' picked up. One more part to find.', 4);
+  }
+  if (!won) {
+    let d = Math.hypot(SWITCH.x - p.x, SWITCH.y - (p.y + 1), SWITCH.z - p.z);
+    if (vr) for (const h of hands) d = Math.min(d, h.w.distanceTo(SWITCH));
+    if (d < 1.8) { won = true; toast('SWITCH RECOVERED. Graybox complete.', 12); }
+  }
+  if (grapple.on) {
+    const a = rope.geometry.attributes.position;
+    if (grapple.hand) grapple.hand.c.getWorldPosition(tmp); else tmp.set(p.x + right.x * 0.3, p.y + 1.2, p.z + right.z * 0.3);
+    a.setXYZ(0, tmp.x, tmp.y, tmp.z); a.setXYZ(1, grapple.anchor.x, grapple.anchor.y, grapple.anchor.z); a.needsUpdate = true;
+  }
+}
+
+// ---------- loop ----------
+let lastT = 0;
+renderer.setAnimationLoop(t => {
+  const dt = Math.min((t - lastT) / 1000 || 0, 1 / 30); lastT = t;
+  if (started) {
+    const steps = dt > 1 / 50 ? 2 : 1; for (let i = 0; i < steps; i++) update(dt / steps);
+    if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').hidden = true; vrToast.visible = false; }
+    hud();
+  }
+  renderer.render(scene, camera);
+});
+
+// ---------- start / VR ----------
+function begin() { started = true; $('start').hidden = true; $('hud').hidden = false; $('cross').hidden = renderer.xr.isPresenting; canvas.focus(); toast('Read the note. The cable on the island bench is the way up.', 6); }
+$('btnPlay').addEventListener('click', begin);
+$('btnVR').addEventListener('click', async () => {
+  try {
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    camera.rotation.set(0, 0, 0); camera.position.set(0, 1.6, 0);
+    await renderer.xr.setSession(s); begin();
+    s.addEventListener('end', () => { camera.position.set(0, 1.6, 0); camera.rotation.set(pitch, 0, 0); $('cross').hidden = false; resize(); });
+  } catch (e) { $('vrnote').textContent = 'VR could not start here: ' + (e && e.message || e); }
+});
+(async () => {
+  let ok = false; try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch (_) {}
+  $('btnVR').disabled = !ok;
+  $('vrnote').textContent = ok ? 'Headset found. Stand up and clear some floor space.' : 'No VR available in this view. On the Quest, open the hosted copy of this page in the Meta browser.';
+})();
+
+window.__g = { keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get grounded() { return grounded; } };
+</script>
+
+</body></html>
