@@ -50,7 +50,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
   <div id="start">
     <div class="card">
       <h1>TINY PROFESSOR // GRAYBOX 01</h1>
-      <p>You are 4 cm tall. The switch that broke off the machine is on top of the tall cabinets at the lab end, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple. Long falls hurt, and a big one is fatal.</p>
+      <p>You are 4 cm tall. The switch that broke off the machine is on top of the tall cabinets at the lab end, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple. Long falls hurt, and a big one is fatal. A roach patrols the floor at the lab end: sprint away or get off the ground.</p>
       <div class="cols">
         <div>
           <h2>Quest 3</h2>
@@ -836,6 +836,123 @@ function update(dt) {
   }
 }
 
+// ---------- the roach ----------
+// About as long as you are tall. Patrols the lab-end floor in scuttling bursts, chases what it can see or hear at floor level,
+// gives up when you get off the ground, and is bolder at night.
+const ROACH = { walk: 3.4, chase: 7.2, see: 18, hear: 6, bite: 20, radius: 0.5 };
+const roachPath = [[6.85, 1.3], [11.8, 1.45], [12.75, 2.0], [12.75, 4.3], [10.0, 6.85], [6.85, 6.85], [6.85, 4.3]].map(([x, z]) => [x * S, z * S]);
+function makeRoach() {
+  const g = new THREE.Group(), shell = new THREE.MeshLambertMaterial({ color: 0x74401c }), dark = new THREE.MeshLambertMaterial({ color: 0x2c160a }), pale = new THREE.MeshLambertMaterial({ color: 0xa8742e }), black = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  const blob = (sx, sy, sz, x, y, z, m, parent = g) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), m); b.scale.set(sx, sy, sz); b.position.set(x, y, z); parent.add(b); return b; };
+  const UPV = new THREE.Vector3(0, 1, 0);
+  const seg = (parent, a, b, r, m) => { const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A), len = d.length();
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r, len, 6), m); s.position.copy(A).addScaledVector(d, 0.5); s.quaternion.setFromUnitVectors(UPV, d.normalize()); parent.add(s); };
+  blob(0.86, 0.4, 1.7, 0, 0.34, 0.4, dark);                                          // abdomen
+  for (let i = 0; i < 4; i++) blob(0.8 - i * 0.1, 0.06, 0.05, 0, 0.2, 0.55 + i * 0.2, pale);   // pale bands under the tail
+  blob(0.5, 0.3, 1.66, -0.17, 0.45, 0.42, shell); blob(0.5, 0.3, 1.66, 0.17, 0.45, 0.42, shell);   // wing covers
+  blob(0.9, 0.3, 0.64, 0, 0.42, -0.62, pale); blob(0.46, 0.31, 0.36, 0, 0.44, -0.6, dark);         // shield behind the head, with its dark blotch
+  blob(0.42, 0.36, 0.34, 0, 0.3, -0.98, dark); blob(0.1, 0.12, 0.1, -0.15, 0.36, -1.06, black); blob(0.1, 0.12, 0.1, 0.15, 0.36, -1.06, black);   // head and eyes
+  seg(g, [-0.06, 0.2, -1.12], [-0.1, 0.08, -1.24], 0.035, dark); seg(g, [0.06, 0.2, -1.12], [0.1, 0.08, -1.24], 0.035, dark);                    // mouthparts
+  seg(g, [-0.12, 0.3, 1.18], [-0.3, 0.36, 1.55], 0.04, dark); seg(g, [0.12, 0.3, 1.18], [0.3, 0.36, 1.55], 0.04, dark);                          // tail prongs
+  const legs = [], feelers = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const pv = new THREE.Group(); pv.position.set(side * 0.3, 0.3, [-0.5, -0.12, 0.3][i]); g.add(pv);
+      const reach = [0.95, 1.05, 1.35][i];
+      seg(pv, [0, 0, 0], [side * 0.5, 0.3, 0], 0.07, shell); seg(pv, [side * 0.5, 0.3, 0], [side * reach, -0.26, 0], 0.05, dark); seg(pv, [side * reach, -0.26, 0], [side * (reach + 0.18), -0.3, 0], 0.025, dark);
+      for (let k = 1; k < 4; k++) { const t = k / 4, x = side * (0.5 + (reach - 0.5) * t), y = 0.3 - 0.56 * t; seg(pv, [x, y, 0], [x + side * 0.04, y + 0.02, 0.1], 0.012, dark); }   // leg spines
+      legs.push({ pv, side, base: [0.7, 0.05, -0.8][i], phase: (i % 2 === 0) === (side > 0) ? 0 : Math.PI });
+    }
+    const f = new THREE.Group(); f.position.set(side * 0.1, 0.38, -1.1); g.add(f);
+    seg(f, [0, 0, 0], [side * 0.35, 0.35, -0.9], 0.03, dark); seg(f, [side * 0.35, 0.35, -0.9], [side * 0.75, 0.3, -1.9], 0.016, dark);
+    feelers.push({ f, side });
+  }
+  scene.add(g);
+  return { g, legs, feelers, x: roachPath[0][0], z: roachPath[0][1], yaw: 0, wp: 1, state: 'patrol', timer: 0, lost: 0, biteT: 0, gait: 0, stuck: 0, avoid: 0, avoidT: 0, speed: 0 };
+}
+const roach = makeRoach();
+// sound: filtered noise bursts for footsteps and a hiss when it spots you
+let actx = null, noiseBuf = null;
+function initAudio() { try { actx = new (window.AudioContext || window.webkitAudioContext)(); noiseBuf = actx.createBuffer(1, actx.sampleRate / 2, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } catch (_) { actx = null; } }
+function noise(dur, freq, vol, pan) {
+  if (!actx || vol < 0.004) return;
+  const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), t = actx.currentTime; s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g);
+  if (actx.createStereoPanner) { const pn = actx.createStereoPanner(); pn.pan.value = clamp(pan, -1, 1); g.connect(pn); pn.connect(actx.destination); } else g.connect(actx.destination);
+  s.start(t, Math.random() * 0.3, dur + 0.02);
+}
+const _rh = new THREE.Vector3(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _rr = new THREE.Vector3();
+function roachPush(r) { // keep it out of anything that reaches the floor; it runs under desks and table tops
+  const R = ROACH.radius;
+  for (const c of cols) if (c.y0 < 1 && c.y1 > 0.06 && r.x + R > c.x0 && r.x - R < c.x1 && r.z + R > c.z0 && r.z - R < c.z1) {
+    const ax = r.x + R - c.x0, bx = c.x1 - (r.x - R), az = r.z + R - c.z0, bz = c.z1 - (r.z - R), m = Math.min(ax, bx, az, bz);
+    if (m === ax) r.x -= ax; else if (m === bx) r.x += bx; else if (m === az) r.z -= az; else r.z += bz;
+  }
+  for (const c of rcols) if (c.y0 < 1 && c.y1 > 0.06) {
+    loc(c, r.x, r.z); if (!(_l.x + R > c.x0 && _l.x - R < c.x1 && _l.z + R > c.z0 && _l.z - R < c.z1)) continue;
+    const ax = _l.x + R - c.x0, bx = c.x1 - (_l.x - R), az = _l.z + R - c.z0, bz = c.z1 - (_l.z - R), m = Math.min(ax, bx, az, bz);
+    let lx = _l.x, lz = _l.z; if (m === ax) lx -= ax; else if (m === bx) lx += bx; else if (m === az) lz -= az; else lz += bz;
+    unloc(c, lx, lz, r);
+  }
+}
+function updateRoach(dt) {
+  const r = roach; camera.getWorldPosition(_rh);
+  const px = _rh.x, pz = _rh.z, py = rig.position.y, dx = px - r.x, dz = pz - r.z, dist = Math.hypot(dx, dz);
+  const night = clamp(1 - (hemi.intensity - 0.3) / 0.6, 0, 1), low = py < 3;
+  let sees = false;
+  if (low && dist < ROACH.see * (1 + 0.5 * night)) {
+    if (dist < ROACH.hear) sees = true;
+    else { _ro.set(r.x, 0.5, r.z); _rd.set(dx, py + 1 - 0.5, dz); const len = _rd.length(); _rd.divideScalar(len); sees = !rayCast(_ro, _rd, len); }
+  }
+  r.biteT -= dt; r.timer -= dt;
+  let tx = r.x, tz = r.z, speed = 0;
+  if (r.state === 'patrol' || r.state === 'pause') {
+    if (sees) { r.state = 'chase'; r.lost = 0; noise(0.45, 6500, clamp(5 / (dist + 5), 0, 0.5), 0); }
+    else if (r.state === 'pause') { if (r.timer <= 0) r.state = 'patrol'; }
+    else {
+      const w = roachPath[r.wp]; tx = w[0]; tz = w[1]; speed = ROACH.walk;
+      if (Math.hypot(tx - r.x, tz - r.z) < 1.5) { r.wp = (r.wp + 1) % roachPath.length; r.state = 'pause'; r.timer = 0.5 + Math.random() * 1.5; }
+      else if (Math.random() < 0.25 * dt) { r.state = 'pause'; r.timer = 0.25 + Math.random() * 0.7; }   // roaches stop and start
+    }
+  } else if (r.state === 'chase') {
+    tx = px; tz = pz; speed = ROACH.chase * (1 + 0.2 * night);
+    r.lost = sees ? 0 : r.lost + dt;
+    if (!low) { r.state = 'lurk'; r.timer = 5; } else if (r.lost > 3) r.state = 'patrol';
+    if (dist < 1.7 && py < 1.5 && r.biteT <= 0) {
+      r.biteT = 1.8; health -= ROACH.bite; hurtT = 5;
+      vel.x += dx / (dist || 1) * 8; vel.z += dz / (dist || 1) * 8; vel.y = 4; grounded = false;
+      noise(0.12, 1800, 0.5, 0);
+      for (const h of hands) { const a = h.src && h.src.gamepad && h.src.gamepad.hapticActuators; if (a && a[0] && a[0].pulse) a[0].pulse(0.9, 150); }
+      if (health > 0) toast(`The roach bit you. Health ${Math.round(health)}. Sprint, or get off the floor.`, 3);
+    }
+    if (dist < 1.2) speed = 0;
+  } else if (r.state === 'lurk') {   // you climbed out of reach: it waits underneath, feelers up
+    tx = px; tz = pz; speed = dist > 2.5 ? ROACH.walk : 0;
+    if (low && sees) r.state = 'chase'; else if (r.timer <= 0) r.state = 'patrol';
+  }
+  if (health <= 0 && r.state !== 'patrol') r.state = 'patrol';
+  // steer and move
+  if (speed > 0) {
+    let want = Math.atan2(-(tx - r.x), -(tz - r.z));
+    if (r.avoidT > 0) { r.avoidT -= dt; want += r.avoid * 1.2; }
+    let dy = ((want - r.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    r.yaw += clamp(dy, -7 * dt, 7 * dt);
+    const go = Math.abs(dy) < 0.9 ? speed : speed * 0.25, ox = r.x, oz = r.z;
+    r.x += -Math.sin(r.yaw) * go * dt; r.z += -Math.cos(r.yaw) * go * dt; roachPush(r);
+    const moved = Math.hypot(r.x - ox, r.z - oz);
+    r.stuck = moved < go * dt * 0.4 ? r.stuck + dt : 0;
+    if (r.stuck > 0.5) { r.stuck = 0; r.avoid = Math.random() < 0.5 ? -1 : 1; r.avoidT = 1.1; }   // blocked: swing round the obstacle
+    r.speed = moved / Math.max(dt, 1e-4);
+  } else r.speed = 0;
+  // animate
+  const before = Math.floor(r.gait * 2); r.gait += r.speed * dt * 0.55;
+  if (Math.floor(r.gait * 2) !== before) { _rr.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())); noise(0.03, 3600, clamp(2.5 / (dist + 2.5), 0, 0.5) * 0.6, (dx * -_rr.x + dz * -_rr.z) / (dist || 1)); }
+  const ph = r.gait * Math.PI * 2, alert = r.state === 'chase' || r.state === 'lurk' ? 1 : 0;
+  for (const l of r.legs) { const a = ph + l.phase, moving = r.speed > 0.2 ? 1 : 0; l.pv.rotation.y = l.side * (l.base + 0.35 * Math.sin(a) * moving); l.pv.rotation.z = l.side * Math.max(0, Math.cos(a)) * 0.2 * moving; }
+  for (const f of r.feelers) { f.f.rotation.x = Math.sin(clock * (3 + 5 * alert) + f.side) * 0.14 + 0.35 * (r.state === 'lurk' ? 1 : 0); f.f.rotation.y = Math.sin(clock * (2.3 + 4 * alert) + f.side * 1.3) * 0.28; }
+  r.g.position.set(r.x, 0.02 + Math.abs(Math.sin(ph * 2)) * 0.03 * (r.speed > 0.2 ? 1 : 0), r.z); r.g.rotation.y = r.yaw;
+}
+
 // ---------- loop ----------
 let lastT = 0;
 renderer.setAnimationLoop(t => {
@@ -843,6 +960,7 @@ renderer.setAnimationLoop(t => {
   clock += dt; tod = (tod + dt / DAY_LEN * (keys.KeyT ? 40 : 1)) % 1; applySky();
   if (started) {
     const steps = dt > 1 / 50 ? 2 : 1; for (let i = 0; i < steps; i++) update(dt / steps);
+    updateRoach(dt);
     if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').hidden = true; vrToast.visible = false; }
     hud();
   }
@@ -850,7 +968,7 @@ renderer.setAnimationLoop(t => {
 });
 
 // ---------- start / VR ----------
-function begin() { started = true; $('start').hidden = true; $('hud').hidden = false; $('cross').hidden = renderer.xr.isPresenting; canvas.focus(); toast('Read the note. The black cable hanging off the lab table is the way up.', 5); }
+function begin() { if (!actx) initAudio(); started = true; $('start').hidden = true; $('hud').hidden = false; $('cross').hidden = renderer.xr.isPresenting; canvas.focus(); toast('Read the note. The black cable hanging off the lab table is the way up.', 5); }
 $('btnPlay').addEventListener('click', begin);
 $('btnVR').addEventListener('click', async () => {
   try {
@@ -866,7 +984,7 @@ $('btnVR').addEventListener('click', async () => {
   $('vrnote').textContent = ok ? 'Headset found. Stand up and clear some floor space.' : 'No VR available in this view. On the Quest, open the hosted copy of this page in the Meta browser.';
 })();
 
-window.__g = { rcols, footprints, get tod() { return tod; }, set tod(v) { tod = v; }, props, keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
+window.__g = { roach, updateRoach, set health(v) { health = v; }, rcols, footprints, get tod() { return tod; }, set tod(v) { tod = v; }, props, keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
 </script>
 
 </body></html>
