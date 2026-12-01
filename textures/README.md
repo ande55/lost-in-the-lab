@@ -1,31 +1,33 @@
 # Textures
 
-The detailed furniture uses four repeating surface swatches: `oak`, `resin` (black worktop), `steel` and `rubber`.
-Each is generated in code by default. To replace one with a photo-scanned surface, add the image files here and
-list them in `manifest.json`.
+Repeating surface swatches used by the room. Each slot has a generated stand-in in the code; a file listed in
+`manifest.json` replaces it when the page is hosted.
 
-## What to export
+| Slot | Source scan | Used on |
+|---|---|---|
+| `oak` | Poplar Veneer | Desk and counter bodies, student desk tops, wall cabinets, lab table frames |
+| `walnut` | Walnut Veneer | Tall cabinets |
+| `laminate` | Plywood | Island counter body, darker wood pieces |
+| `resin` | Black Slate | All worktops |
+| `steel` (rough) | Scratched Metal, roughness map | Scratch pattern on sinks, taps, pulls, chair legs |
+| `plastic` | Scratched Polypropylene Plastic (colour removed so it can be tinted) | Chairs, in three colours |
+| `floor` | Terrazzo Floor | Floor |
+| `wall` | Painted Wall Plaster | Walls |
+| `ceiling` | Soundproofed Ceiling | Ceiling |
+| `cork` | Cork | Notice boards |
+| `cardboard` | Cardboard | Stacked boxes |
+| `fabric` | Fabric Clothes Cotton Plain Weave White | Curtains (tinted), lab coats |
+| `denim` | Denim | Backpack |
 
-- A **tileable surface**, not a 3D asset.
-- **Base colour** and **normal** maps, as JPG, 1024 x 1024.
-- Name them by slot, for example `oak_color.jpg` and `oak_normal.jpg`.
+Files are resized from the originals (1024 px for main surfaces, 512 px for small ones). The originals are in the
+`textures-v1` release.
 
-## manifest.json
+## Adding or changing one
 
-```json
-{
-  "oak":   { "color": "oak_color.jpg",   "normal": "oak_normal.jpg",   "tile": 0.3 },
-  "resin": { "color": "resin_color.jpg", "normal": "resin_normal.jpg", "tile": 0.25, "roughness": 0.3 },
-  "steel": { "color": "steel_color.jpg", "normal": "steel_normal.jpg" }
-}
-```
-
-- `tile`: how many metres of real surface one image covers (the scan's stated size, often 0.3 to 2 m). Optional.
-- `normalFlipY`: set to `true` if bumps look like dents.
-- `roughness`: 0 is mirror-smooth, 1 is fully matt. Optional.
-
-Slots left out of the manifest keep their generated swatch.
+1. Export base colour (and normal, for glossy slots) as JPG.
+2. Save as `<slot>_color.jpg` / `<slot>_normal.jpg` here and list them in `manifest.json`.
+3. Real-world size, grain direction and gloss for each slot are set in the `MATS` table in `index.html`.
 
 ## Licence
 
-This repository is public. Only add textures whose licence allows the raw files to be publicly downloadable.
+This repository is public. Only add textures whose licence allows the files to be publicly downloadable.

@@ -155,6 +155,8 @@ function addCol(x0, y0, z0, x1, y1, z1, climb) {
   cols.push(c); return c;
 }
 function B(lx0, y0, lz0, lx1, y1, lz1, color, o = {}) {
+  const au = o.tex ? { slot: o.tex } : (!o.mat && typeof AUTO !== 'undefined' ? AUTO.get(color) : null);
+  if (au && !o.hidden) { if (drawing) texBox(au.slot, lx0, y0, lz0, lx1, y1, lz1, { tint: o.tint ?? au.tint ?? (au.useColor ? color : undefined), grain: o.grain ?? au.grain, bevel: o.bevel ?? au.bevel, shade: o.shade }); o = { ...o, hidden: true }; }
   if (T.rot) {   // turned prop: the box keeps its own axes, pivoting about the prop origin
     if (!o.hidden && (drawing || o.mat)) {
       const g = new THREE.BoxGeometry((lx1 - lx0) * S, (y1 - y0) * S, (lz1 - lz0) * S);
@@ -188,20 +190,173 @@ function Ball(lx, y, lz, r, color, o = {}) {
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const pick = a => a[Math.floor(rnd() * a.length)];
 
-// floor: speckled vinyl
-{
-  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
-  g.fillStyle = '#a3a199'; g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 3200; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '50,48,44' : '225,222,210'},${0.08 + rnd() * 0.2})`; g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 3, 1 + rnd() * 3); }
-  g.strokeStyle = 'rgba(0,0,0,.06)'; g.lineWidth = 1;
-  for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(i * 512 / 12, 0); g.lineTo(i * 512 / 12, 512); g.moveTo(0, i * 512 / 12); g.lineTo(512, i * 512 / 12); g.stroke(); }
-  g.strokeStyle = '#7f7d76'; g.lineWidth = 6; g.strokeRect(0, 0, 512, 512);
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(RL / 0.3, RW / 0.3);
-  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(RL * S, RW * S), new THREE.MeshLambertMaterial({ map: t }));
-  f.rotation.x = -Math.PI / 2; f.position.set(RL / 2 * S, 0, RW / 2 * S); scene.add(f);
-  addCol(-1, -0.5, -1, RL + 1, 0, RW + 1);
+// ---------- detailed, textured furniture ----------
+// At 4 cm tall one big texture per object would blur, so surfaces use small repeating swatches laid out in real-world
+// units, a finer copy of the same swatch blended on top for close range, slow colour drift to hide the repeat,
+// and real geometry for the small things (drawer gaps, handles, hinges, bevels).
+// Photo-scanned swatches in textures/ replace the generated stand-ins when the page is hosted (see textures/README.md).
+function drawCanvas(size, draw) { const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size); return cv; }
+function wrapStroke(g, n, fn) { for (const oy of [0, -n, n]) { g.save(); g.translate(0, oy); fn(); g.restore(); } }
+const SWATCH = {
+  oak: () => drawCanvas(1024, (g, n) => {
+    g.fillStyle = '#bd8f55'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 70; i++) { const y = rnd() * n, h = 8 + rnd() * 60; g.fillStyle = `rgba(${rnd() < 0.5 ? '150,104,58' : '214,170,112'},${0.05 + rnd() * 0.1})`; wrapStroke(g, n, () => g.fillRect(0, y, n, h)); }   // broad bands
+    for (let i = 0; i < 1100; i++) {                                                                                                  // grain lines, periodic so the swatch tiles
+      const y0 = rnd() * n, a1 = rnd() * 5, k1 = 1 + Math.floor(rnd() * 3), p1 = rnd() * 6.3, a2 = rnd() * 1.5, k2 = 4 + Math.floor(rnd() * 6), p2 = rnd() * 6.3;
+      g.strokeStyle = `rgba(${rnd() < 0.8 ? '96,60,28' : '226,186,130'},${0.04 + rnd() * 0.2})`; g.lineWidth = 0.5 + rnd() * 1.6;
+      wrapStroke(g, n, () => { g.beginPath(); for (let x = 0; x <= n; x += 16) { const y = y0 + a1 * Math.sin(x / n * 6.2832 * k1 + p1) + a2 * Math.sin(x / n * 6.2832 * k2 + p2); x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); });
+    }
+    g.lineCap = 'round';                                                                                   // open pores: short soft dashes
+    for (let i = 0; i < 5200; i++) { const x = rnd() * n, y = rnd() * n, l = 4 + rnd() * 22; g.strokeStyle = `rgba(70,42,18,${0.1 + rnd() * 0.26})`; g.lineWidth = 0.7 + rnd() * 1.1; for (const ox of [0, -n]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + l, y + (rnd() - 0.5) * 1.2); g.stroke(); } }
+  }),
+  resin: () => drawCanvas(512, (g, n) => {
+    g.fillStyle = '#17171a'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${rnd() < 0.7 ? '120,120,128' : '0,0,0'},${0.04 + rnd() * 0.14})`; g.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+    for (let i = 0; i < 160; i++) { const x = rnd() * n, y = rnd() * n, a = rnd() * 6.3, l = 20 + rnd() * 120; g.strokeStyle = `rgba(150,150,160,${0.03 + rnd() * 0.07})`; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  }),
+  steel: () => drawCanvas(512, (g, n) => {
+    g.fillStyle = '#b4b8bc'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '70,74,80'},${0.03 + rnd() * 0.12})`; g.fillRect(0, rnd() * n, n, 0.5 + rnd() * 1.5); }   // brushing
+    for (let i = 0; i < 40; i++) { const x = rnd() * n, y = rnd() * n, r = 10 + rnd() * 40, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(90,92,96,0.12)'); gr.addColorStop(1, 'rgba(90,92,96,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }   // water marks
+  }),
+  chips: () => drawCanvas(512, (g, n) => {   // crisp stone chips: the close-range layer for the floor
+    g.fillStyle = '#9c9488'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 1700; i++) { const x = rnd() * n, y = rnd() * n, r = 2 + rnd() * 7, k = 3 + Math.floor(rnd() * 4), a0 = rnd() * 6.3, col = pick(['#d8d2c4', '#c4bcae', '#6a655e', '#4a4640', '#b09a8a', '#e6e0d4', '#857d72']);
+      const pts = []; for (let j = 0; j < k; j++) { const a = a0 + j / k * 6.2832, rr = r * (0.6 + rnd() * 0.5); pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+      g.fillStyle = col; for (const ox of [0, -n]) for (const oy of [0, -n]) { g.beginPath(); pts.forEach((q, j) => j ? g.lineTo(x + ox + q[0], y + oy + q[1]) : g.moveTo(x + ox + q[0], y + oy + q[1])); g.closePath(); g.fill(); } }
+  }),
+  rubber: () => drawCanvas(256, (g, n) => { g.fillStyle = '#1c1c1e'; g.fillRect(0, 0, n, n); for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(90,90,96,${0.05 + rnd() * 0.1})`; g.fillRect(rnd() * n, rnd() * n, 1.5, 1.5); } }),
+};
+function texPair(cv, bump) {   // colour swatch -> colour texture, a normal map made from its light and dark, and its average brightness
+  const n = cv.width, src = cv.getContext('2d').getImageData(0, 0, n, n).data, h = new Float32Array(n * n); let sum = 0;
+  for (let i = 0; i < n * n; i++) { const r = src[i * 4] / 255, g = src[i * 4 + 1] / 255, b = src[i * 4 + 2] / 255; h[i] = (r + g + b) / 3; sum += (Math.pow(r, 2.2) + Math.pow(g, 2.2) + Math.pow(b, 2.2)) / 3; }
+  const nc = document.createElement('canvas'); nc.width = nc.height = n; const ng = nc.getContext('2d'), out = ng.createImageData(n, n), d = out.data;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const nx = (h[y * n + (x + n - 1) % n] - h[y * n + (x + 1) % n]) * bump, ny = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * bump, l = 1 / Math.hypot(nx, ny, 1), i = (y * n + x) * 4;
+    d[i] = (nx * l * 0.5 + 0.5) * 255; d[i + 1] = (ny * l * 0.5 + 0.5) * 255; d[i + 2] = (l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  ng.putImageData(out, 0, 0);
+  const map = new THREE.CanvasTexture(cv), normalMap = new THREE.CanvasTexture(nc);
+  for (const t of [map, normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+  map.colorSpace = THREE.SRGBColorSpace; return { map, normalMap, avg: sum / (n * n) };
 }
+// what the room looks like to shiny things: pale ceiling with light strips, a bright window band, grey floor
+const envMap = (() => {
+  const cv = drawCanvas(256, (g, n) => { const gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, '#e8e4d8'); gr.addColorStop(0.45, '#c9c2ae'); gr.addColorStop(0.55, '#9a968a'); gr.addColorStop(1, '#6e6c66'); g.fillStyle = gr; g.fillRect(0, 0, n, n);
+    g.fillStyle = '#ffffff'; g.fillRect(n * 0.5, n * 0.3, n * 0.36, n * 0.2); for (let i = 0; i < 4; i++) g.fillRect(n * (0.08 + i * 0.25), n * 0.06, n * 0.12, n * 0.03); });
+  const t = new THREE.CanvasTexture(cv); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose(); return env;
+})();
+const PBR = {}, texLoader = new THREE.TextureLoader();
+// textures/manifest.json lists the photo-scanned swatches that replace the generated stand-ins
+const texManifest = location.protocol.startsWith('http') ? fetch('textures/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({})) : Promise.resolve({});
+// tile: metres one image covers [across the image, up the image]. grainV: the grain runs up the image.
+// std: glossy material with bump and reflections (costs more); the rest are plain lit colour.
+// fineTile: woods keep a generated grain as their close-range layer, repeating at this many metres, because a photo has no pore detail at 40x.
+const MATS = {
+  oak:       { tile: [0.5, 1], grainV: true, std: true, rough: 0.5, detail: 10, bump: 3, gen: 'oak', fineTile: 0.1 },
+  walnut:    { tile: [1, 2], grainV: true, std: true, rough: 0.45, detail: 14, bump: 3, gen: 'oak', genTint: '#7a5234', fineTile: 0.1 },
+  resin:     { tile: [0.5, 0.5], std: true, rough: 0.34, detail: 6, bump: 1.2, gen: 'resin', tint: 0xa4a4a8 },
+  steel:     { tile: [0.15, 0.15], std: true, rough: 0.28, metal: 1, detail: 5, bump: 1.5, gen: 'steel', roughTile: 0.35, roughWith: 0.6 },
+  rubber:    { tile: [0.2, 0.2], std: true, rough: 0.9, detail: 4, gen: 'rubber' },
+  plastic:   { tile: [0.5, 0.5], std: true, rough: 0.3, detail: 4, flat: '#d7d7d7', roughTile: 0.5, roughWith: 1 },
+  floor:     { tile: [2, 2], detail: 24, gen: 'chips', fineTile: 0.06 },
+  wall:      { tile: [4, 1], detail: 16, flat: '#b7aea5' },
+  ceiling:   { tile: [2, 2], detail: 8, flat: '#d9d5c8' },
+  laminate:  { tile: [2, 1], detail: 14, gen: 'oak', genTint: '#a88562', fineTile: 0.1 },
+  cork:      { tile: [0.41, 0.41], detail: 4, flat: '#a9773f' },
+  cardboard: { tile: [0.25, 0.25], detail: 3, flat: '#8a6238' },
+  fabric:    { tile: [0.25, 0.25], detail: 5, flat: '#dfdfdd' },
+  denim:     { tile: [0.25, 0.25], detail: 5, flat: '#3a4250' },
+};
+function makeMat(name) {
+  const d = MATS[name];
+  let cv = d.gen ? SWATCH[d.gen]() : drawCanvas(256, (g, n) => { g.fillStyle = d.flat; g.fillRect(0, 0, n, n); for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + rnd() * 0.05})`; g.fillRect(rnd() * n, rnd() * n, 1.5, 1.5); } });
+  if (d.genTint) { const g = cv.getContext('2d'); g.globalCompositeOperation = 'multiply'; g.fillStyle = d.genTint; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; }
+  if (d.grainV) { const src = cv; cv = drawCanvas(src.width, (g, n) => { g.translate(n / 2, n / 2); g.rotate(Math.PI / 2); g.drawImage(src, -n / 2, -n / 2); }); }
+  const tp = texPair(cv, d.bump || 1), fineAvg = { value: tp.avg }, fineMap = { value: tp.map }, fineNormal = { value: tp.normalMap };
+  const FS = (d.fineTile ? [d.tile[0] / d.fineTile, d.tile[1] / d.fineTile] : [d.detail, d.detail]).map(v => v.toFixed(2)).join(', ');
+  const m = d.std ? new THREE.MeshStandardMaterial({ map: tp.map, normalMap: tp.normalMap, vertexColors: true, envMap, roughness: d.rough, metalness: d.metal || 0 }) : new THREE.MeshLambertMaterial({ map: tp.map, vertexColors: true });
+  m.onBeforeCompile = sh => {   // add the fine close-range layer and the slow colour drift
+    sh.uniforms.fineAvg = fineAvg; sh.uniforms.fineMap = fineMap; sh.uniforms.fineNormal = fineNormal;
+    sh.fragmentShader = 'uniform float fineAvg;\nuniform sampler2D fineMap;\nuniform sampler2D fineNormal;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+#ifdef USE_MAP
+	vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+	float fineL = dot( texture2D( fineMap, vMapUv * vec2( ${FS} ) ).rgb, vec3( 0.3333 ) );
+	vec2 mp = vMapUv * 0.37, mi = floor( mp ), mf = fract( mp ); mf = mf * mf * ( 3.0 - 2.0 * mf );
+	float h00 = fract( sin( dot( mi, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ), h10 = fract( sin( dot( mi + vec2( 1.0, 0.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+	float h01 = fract( sin( dot( mi + vec2( 0.0, 1.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 ), h11 = fract( sin( dot( mi + vec2( 1.0, 1.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+	float drift = mix( mix( h00, h10, mf.x ), mix( h01, h11, mf.x ), mf.y );
+	sampledDiffuseColor.rgb *= mix( 1.0, fineL / fineAvg, 0.75 ) * ( 0.92 + 0.16 * drift );
+	diffuseColor *= sampledDiffuseColor;
+#endif`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+      `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;\n\tmapN.xy += ( texture2D( fineNormal, vNormalMapUv * vec2( ${FS} ) ).xy * 2.0 - 1.0 ) * 0.8;`));
+  };
+  PBR[name] = { m, pos: [], nor: [], uv: [], col: [] };
+  texManifest.then(man => { const e = man[name]; if (!e) return;
+    const prep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+    if (e.color) texLoader.load('textures/' + e.color, t => { prep(t).colorSpace = THREE.SRGBColorSpace;
+      const c2 = drawCanvas(64, g => g.drawImage(t.image, 0, 0, 64, 64)), px = c2.getContext('2d').getImageData(0, 0, 64, 64).data; let sum = 0;
+      for (let i = 0; i < px.length; i += 4) sum += (Math.pow(px[i] / 255, 2.2) + Math.pow(px[i + 1] / 255, 2.2) + Math.pow(px[i + 2] / 255, 2.2)) / 3;
+      if (!d.fineTile) { fineAvg.value = sum / 4096; fineMap.value = t; } m.map = t; });
+    if (e.normal && d.std) texLoader.load('textures/' + e.normal, t => { m.normalMap = prep(t); if (!d.fineTile) fineNormal.value = t; });
+    if (e.rough && d.std) texLoader.load('textures/' + e.rough, t => { prep(t).repeat.set(d.tile[0] / d.roughTile, d.tile[1] / d.roughTile); m.roughnessMap = t; m.roughness = d.roughWith; m.needsUpdate = true; });
+  });
+}
+for (const name in MATS) makeMat(name);
+// plain-coloured boxes in these colours are drawn with a scanned surface instead
+const CHAIRS = [0x2f3195, 0xc0181e, 0x00a852];
+const AUTO = new Map([[C.wood, { slot: 'oak' }], [C.desk, { slot: 'oak' }], [C.wood2, { slot: 'laminate' }], [C.dwood, { slot: 'walnut', grain: 'y' }], [C.top, { slot: 'resin' }], [C.cork, { slot: 'cork' }],
+  [C.card, { slot: 'cardboard' }], [0xa87c48, { slot: 'cardboard', tint: 0xd8d0c0 }], [C.curtain, { slot: 'fabric', useColor: true }], [C.coat, { slot: 'fabric' }], [C.pack, { slot: 'denim' }],
+  [C.wall, { slot: 'wall', bevel: 0 }], [C.ceil, { slot: 'ceiling', bevel: 0 }], [C.metal, { slot: 'steel' }], [C.chair, { slot: 'plastic', useColor: true }], ...CHAIRS.map(c => [c, { slot: 'plastic', useColor: true }])]);
+const _tu = new THREE.Vector3(), _tv = new THREE.Vector3(), _tn = new THREE.Vector3(), _tc = new THREE.Color();
+// texBox: a textured, bevelled box in the current prop's own frame (real metres). grain names the axis the surface pattern runs along.
+function texBox(mat, x0, y0, z0, x1, y1, z1, o = {}) {
+  const b = PBR[mat], d = MATS[mat], a = (x1 - x0) / 2, bb = (y1 - y0) / 2, c = (z1 - z0) / 2, half = [a, bb, c], t = Math.min(o.bevel ?? (Math.min(a, bb, c) >= 0.015 ? 0.002 : 0), a * 0.45, bb * 0.45, c * 0.45);
+  const ctr = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], off = [T.x * 0.731 + T.z * 0.377, 0, T.z * 0.613 + T.x * 0.291], sh = o.shade ?? 1;
+  const gi = o.grain ? { x: 0, y: 1, z: 2 }[o.grain] : half.indexOf(Math.max(...half));
+  _tc.set(o.tint ?? d.tint ?? 0xffffff);
+  const P = (k, s) => [0, 1, 2].map(i => s[i] * (i === k ? half[i] : half[i] - t));
+  const tri = (p, q, r) => {
+    _tu.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); _tv.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); _tn.crossVectors(_tu, _tv);
+    if (_tn.lengthSq() < 1e-16) return; _tn.normalize();
+    if (_tn.x * (p[0] + q[0] + r[0]) + _tn.y * (p[1] + q[1] + r[1]) + _tn.z * (p[2] + q[2] + r[2]) < 0) { const w = q; q = r; r = w; _tn.negate(); }
+    const an = [Math.abs(_tn.x), Math.abs(_tn.y), Math.abs(_tn.z)], ax = an.indexOf(Math.max(...an)), oth = [0, 1, 2].filter(i => i !== ax), ui = oth.includes(gi) ? gi : (half[oth[0]] >= half[oth[1]] ? oth[0] : oth[1]), vi = oth.find(i => i !== ui);
+    const k = sh * (_tn.y < -0.5 ? 0.65 : 1), nx = _tn.x * T.c + _tn.z * T.s, nz = -_tn.x * T.s + _tn.z * T.c;
+    for (const v of [p, q, r]) {
+      const w = [ctr[0] + v[0], ctr[1] + v[1], ctr[2] + v[2]];
+      b.pos.push((T.x + w[0] * T.c + w[2] * T.s) * S, w[1] * S, (T.z - w[0] * T.s + w[2] * T.c) * S); b.nor.push(nx, _tn.y, nz);
+      const along = w[ui] + off[ui], across = w[vi] + off[vi];
+      if (d.grainV) b.uv.push(across / d.tile[0], along / d.tile[1]); else b.uv.push(along / d.tile[0], across / d.tile[1]);
+      b.col.push(_tc.r * k, _tc.g * k, _tc.b * k);
+    }
+  };
+  const quad = (p0, p1, p2, p3) => { tri(p0, p1, p2); tri(p0, p2, p3); };
+  for (let k = 0; k < 3; k++) for (const s of [-1, 1]) { const o1 = (k + 1) % 3, o2 = (k + 2) % 3, sg = (u, v) => { const g = [0, 0, 0]; g[k] = s; g[o1] = u; g[o2] = v; return g; }; quad(P(k, sg(1, 1)), P(k, sg(1, -1)), P(k, sg(-1, -1)), P(k, sg(-1, 1))); }
+  if (t > 1e-5) {
+    for (let k1 = 0; k1 < 3; k1++) for (let k2 = k1 + 1; k2 < 3; k2++) { const k3 = 3 - k1 - k2; for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) { const sg = s3 => { const g = [0, 0, 0]; g[k1] = s1; g[k2] = s2; g[k3] = s3; return g; }; quad(P(k1, sg(-1)), P(k1, sg(1)), P(k2, sg(1)), P(k2, sg(-1))); } }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) tri(P(0, [sx, sy, sz]), P(1, [sx, sy, sz]), P(2, [sx, sy, sz]));
+  }
+}
+const TB = (mat, x0, y0, z0, x1, y1, z1, o = {}) => B(x0, y0, z0, x1, y1, z1, 0, { ...o, tex: mat });
+// TG: any other shape (tubes, discs), built in real metres local to an unturned prop
+function TG(mat, geo, o = {}) {
+  const b = PBR[mat]; if (geo.index) { const n = geo.toNonIndexed(); geo.dispose(); geo = n; }
+  const p = geo.attributes.position.array, n = geo.attributes.normal.array, uv = geo.attributes.uv ? geo.attributes.uv.array : null, us = o.uv || 4, sh = o.shade ?? 1;
+  for (let i = 0; i < p.length / 3; i++) { b.pos.push((T.x + p[i * 3]) * S, p[i * 3 + 1] * S, (T.z + p[i * 3 + 2]) * S); b.nor.push(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]); b.uv.push(uv ? uv[i * 2] * us : 0, uv ? uv[i * 2 + 1] * us : 0); b.col.push(sh, sh, sh); }
+  geo.dispose();
+}
+const tube = (pts, r, seg = 20) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), seg, r, 8, false);
+const rod = (a, b, r) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, 8, false);
+function pull(cx, cy, cz, axis, face) {   // wire drawer pull standing 3 cm proud of a front; face is +z or -x
+  const L = 0.06, r = 0.004, d = 0.03, e = face === 'z' ? [[cx - L, cy, cz + d], [cx + L, cy, cz + d]] : axis === 'y' ? [[cx - d, cy - L, cz], [cx - d, cy + L, cz]] : [[cx - d, cy, cz - L], [cx - d, cy, cz + L]];
+  TG('steel', rod(e[0], e[1], r));
+  for (const q of e) TG('steel', rod(q, face === 'z' ? [q[0], q[1], cz] : [cx, q[1], q[2]], r));
+}
+
+
+// floor
+texBox('floor', 0, -0.05, 0, RL, 0, RW, { bevel: 0 }); addCol(-1, -0.5, -1, RL + 1, 0, RW + 1);
 // room shell
 B(-0.2, 0, -0.2, 0, RH, RW + 0.2, C.wall); B(0, 0, -0.2, RL, RH, 0, C.wall); B(RL, 0, -0.2, RL + 0.2, RH, RW + 0.2, C.wall); B(0, 0, RW, RL, RH, RW + 0.2, C.wall);
 B(0, RH, 0, RL, RH + 0.1, RW, C.ceil);
@@ -266,8 +421,8 @@ function desk() {
   B(-0.225, 0.71, -0.3, 0.225, 0.74, 0.3, C.desk); B(-0.2, 0.58, -0.27, 0.2, 0.71, 0.27, C.dmetal);
   for (const [x, z] of [[-0.2, -0.28], [0.18, -0.28], [-0.2, 0.26], [0.18, 0.26]]) B(x, 0, z, x + 0.025, 0.58, z + 0.025, C.dmetal);
 }
-function chair(dx = 0, dz = 0) {   // sits on the +x side of a desk; dx pulls it out, dz slides it sideways
-  B(0.27 + dx, 0.41, -0.2 + dz, 0.65 + dx, 0.44, 0.2 + dz, C.chair); B(0.62 + dx, 0.5, -0.2 + dz, 0.65 + dx, 0.82, 0.2 + dz, C.chair);
+function chair(dx = 0, dz = 0, col = pick(CHAIRS)) {   // sits on the +x side of a desk; dx pulls it out, dz slides it sideways
+  B(0.27 + dx, 0.41, -0.2 + dz, 0.65 + dx, 0.44, 0.2 + dz, col); B(0.62 + dx, 0.5, -0.2 + dz, 0.65 + dx, 0.82, 0.2 + dz, col);
   for (const [x, z] of [[0.29, -0.19], [0.61, -0.19], [0.29, 0.17], [0.61, 0.17]]) B(x + dx, 0, z + dz, x + dx + 0.02, 0.41, z + dz + 0.02, C.metal);
   B(0.63 + dx, 0.44, -0.19 + dz, 0.65 + dx, 0.5, -0.17 + dz, C.metal, { solid: false }); B(0.63 + dx, 0.44, 0.17 + dz, 0.65 + dx, 0.5, 0.19 + dz, C.metal, { solid: false });
 }
@@ -375,131 +530,6 @@ for (const [x, z] of [[7.4, 3.8], [9.0, 3.75], [7.5, 4.55], [9.1, 4.5], [7.6, 6.
   Cyl(0, 0.6, 0, 0.16, 0.04, C.wood2); for (const [dx, dz] of [[-.12, -.12], [.1, -.12], [-.12, .1], [.1, .1]]) B(dx, 0, dz, dx + 0.02, 0.6, dz + 0.02, C.dmetal);
   B(-0.12, 0.22, -0.12, 0.12, 0.235, -0.105, C.dmetal, { solid: false }); B(-0.12, 0.22, 0.105, 0.12, 0.235, 0.12, C.dmetal, { solid: false }); B(-0.12, 0.22, -0.12, -0.105, 0.235, 0.12, C.dmetal, { solid: false }); B(0.105, 0.22, -0.12, 0.12, 0.235, 0.12, C.dmetal, { solid: false });
 });
-// ---------- detailed, textured furniture ----------
-// At 4 cm tall one big texture per object would blur, so surfaces use small repeating swatches laid out in real-world
-// units, a finer copy of the same swatch blended on top for close range, slow colour drift to hide the repeat,
-// and real geometry for the small things (drawer gaps, handles, hinges, bevels).
-// To use photo-scanned swatches instead of the generated ones, put base-colour and normal images in textures/ (see textures/README.md).
-const TILE = { oak: 0.25, resin: 0.2, steel: 0.15, rubber: 0.2 };   // metres of real surface one swatch covers
-function drawCanvas(size, draw) { const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size); return cv; }
-function wrapStroke(g, n, fn) { for (const oy of [0, -n, n]) { g.save(); g.translate(0, oy); fn(); g.restore(); } }
-const SWATCH = {
-  oak: () => drawCanvas(1024, (g, n) => {
-    g.fillStyle = '#bd8f55'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < 70; i++) { const y = rnd() * n, h = 8 + rnd() * 60; g.fillStyle = `rgba(${rnd() < 0.5 ? '150,104,58' : '214,170,112'},${0.05 + rnd() * 0.1})`; wrapStroke(g, n, () => g.fillRect(0, y, n, h)); }   // broad bands
-    for (let i = 0; i < 1100; i++) {                                                                                                  // grain lines, periodic so the swatch tiles
-      const y0 = rnd() * n, a1 = rnd() * 5, k1 = 1 + Math.floor(rnd() * 3), p1 = rnd() * 6.3, a2 = rnd() * 1.5, k2 = 4 + Math.floor(rnd() * 6), p2 = rnd() * 6.3;
-      g.strokeStyle = `rgba(${rnd() < 0.8 ? '96,60,28' : '226,186,130'},${0.04 + rnd() * 0.2})`; g.lineWidth = 0.5 + rnd() * 1.6;
-      wrapStroke(g, n, () => { g.beginPath(); for (let x = 0; x <= n; x += 16) { const y = y0 + a1 * Math.sin(x / n * 6.2832 * k1 + p1) + a2 * Math.sin(x / n * 6.2832 * k2 + p2); x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); });
-    }
-    g.lineCap = 'round';                                                                                   // open pores: short soft dashes
-    for (let i = 0; i < 5200; i++) { const x = rnd() * n, y = rnd() * n, l = 4 + rnd() * 22; g.strokeStyle = `rgba(70,42,18,${0.1 + rnd() * 0.26})`; g.lineWidth = 0.7 + rnd() * 1.1; for (const ox of [0, -n]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + l, y + (rnd() - 0.5) * 1.2); g.stroke(); } }
-  }),
-  resin: () => drawCanvas(512, (g, n) => {
-    g.fillStyle = '#17171a'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${rnd() < 0.7 ? '120,120,128' : '0,0,0'},${0.04 + rnd() * 0.14})`; g.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
-    for (let i = 0; i < 160; i++) { const x = rnd() * n, y = rnd() * n, a = rnd() * 6.3, l = 20 + rnd() * 120; g.strokeStyle = `rgba(150,150,160,${0.03 + rnd() * 0.07})`; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-  }),
-  steel: () => drawCanvas(512, (g, n) => {
-    g.fillStyle = '#b4b8bc'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '70,74,80'},${0.03 + rnd() * 0.12})`; g.fillRect(0, rnd() * n, n, 0.5 + rnd() * 1.5); }   // brushing
-    for (let i = 0; i < 40; i++) { const x = rnd() * n, y = rnd() * n, r = 10 + rnd() * 40, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(90,92,96,0.12)'); gr.addColorStop(1, 'rgba(90,92,96,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }   // water marks
-  }),
-  rubber: () => drawCanvas(256, (g, n) => { g.fillStyle = '#1c1c1e'; g.fillRect(0, 0, n, n); for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(90,90,96,${0.05 + rnd() * 0.1})`; g.fillRect(rnd() * n, rnd() * n, 1.5, 1.5); } }),
-};
-function texPair(cv, bump) {   // colour swatch -> colour texture, a normal map made from its light and dark, and its average brightness
-  const n = cv.width, src = cv.getContext('2d').getImageData(0, 0, n, n).data, h = new Float32Array(n * n); let sum = 0;
-  for (let i = 0; i < n * n; i++) { const r = src[i * 4] / 255, g = src[i * 4 + 1] / 255, b = src[i * 4 + 2] / 255; h[i] = (r + g + b) / 3; sum += (Math.pow(r, 2.2) + Math.pow(g, 2.2) + Math.pow(b, 2.2)) / 3; }
-  const nc = document.createElement('canvas'); nc.width = nc.height = n; const ng = nc.getContext('2d'), out = ng.createImageData(n, n), d = out.data;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const nx = (h[y * n + (x + n - 1) % n] - h[y * n + (x + 1) % n]) * bump, ny = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * bump, l = 1 / Math.hypot(nx, ny, 1), i = (y * n + x) * 4;
-    d[i] = (nx * l * 0.5 + 0.5) * 255; d[i + 1] = (ny * l * 0.5 + 0.5) * 255; d[i + 2] = (l * 0.5 + 0.5) * 255; d[i + 3] = 255;
-  }
-  ng.putImageData(out, 0, 0);
-  const map = new THREE.CanvasTexture(cv), normalMap = new THREE.CanvasTexture(nc);
-  for (const t of [map, normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
-  map.colorSpace = THREE.SRGBColorSpace; return { map, normalMap, avg: sum / (n * n) };
-}
-// what the room looks like to shiny things: pale ceiling with light strips, a bright window band, grey floor
-const envMap = (() => {
-  const cv = drawCanvas(256, (g, n) => { const gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, '#e8e4d8'); gr.addColorStop(0.45, '#c9c2ae'); gr.addColorStop(0.55, '#9a968a'); gr.addColorStop(1, '#6e6c66'); g.fillStyle = gr; g.fillRect(0, 0, n, n);
-    g.fillStyle = '#ffffff'; g.fillRect(n * 0.5, n * 0.3, n * 0.36, n * 0.2); for (let i = 0; i < 4; i++) g.fillRect(n * (0.08 + i * 0.25), n * 0.06, n * 0.12, n * 0.03); });
-  const t = new THREE.CanvasTexture(cv); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose(); return env;
-})();
-const PBR = {}, texLoader = new THREE.TextureLoader();
-// textures/manifest.json lists any photo-scanned swatches that should replace the generated ones
-const texManifest = location.protocol.startsWith('http') ? fetch('textures/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({})) : Promise.resolve({});
-function pbr(name, bump, opts, detail) {
-  const tp = texPair(SWATCH[name](), bump), fineAvg = { value: tp.avg }, m = new THREE.MeshStandardMaterial({ map: tp.map, normalMap: tp.normalMap, vertexColors: true, envMap, ...opts });
-  m.onBeforeCompile = sh => {   // add the fine close-range layer and the slow colour drift
-    const D = detail.toFixed(1);
-    sh.uniforms.fineAvg = fineAvg;
-    sh.fragmentShader = 'uniform float fineAvg;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-#ifdef USE_MAP
-	vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-	float fineL = dot( texture2D( map, vMapUv * ${D} ).rgb, vec3( 0.3333 ) );
-	vec2 mp = vMapUv * 0.37, mi = floor( mp ), mf = fract( mp ); mf = mf * mf * ( 3.0 - 2.0 * mf );
-	float h00 = fract( sin( dot( mi, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ), h10 = fract( sin( dot( mi + vec2( 1.0, 0.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-	float h01 = fract( sin( dot( mi + vec2( 0.0, 1.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 ), h11 = fract( sin( dot( mi + vec2( 1.0, 1.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-	float drift = mix( mix( h00, h10, mf.x ), mix( h01, h11, mf.x ), mf.y );
-	sampledDiffuseColor.rgb *= mix( 1.0, fineL / fineAvg, 0.75 ) * ( 0.9 + 0.2 * drift );
-	diffuseColor *= sampledDiffuseColor;
-#endif`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-      `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;\n\tmapN.xy += ( texture2D( normalMap, vNormalMapUv * ${D} ).xy * 2.0 - 1.0 ) * 0.8;`));
-  };
-  PBR[name] = { m, pos: [], nor: [], uv: [], col: [] };
-  texManifest.then(man => { const e = man[name]; if (!e) return;
-    const prep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
-    if (e.tile) { const k = TILE[name] / e.tile, uv = PBR[name].mesh.geometry.attributes.uv; for (let i = 0; i < uv.array.length; i++) uv.array[i] *= k; uv.needsUpdate = true; }
-    if (e.color) texLoader.load('textures/' + e.color, t => { prep(t).colorSpace = THREE.SRGBColorSpace;
-      const cv = drawCanvas(64, g => g.drawImage(t.image, 0, 0, 64, 64)), d = cv.getContext('2d').getImageData(0, 0, 64, 64).data; let sum = 0;
-      for (let i = 0; i < d.length; i += 4) sum += (Math.pow(d[i] / 255, 2.2) + Math.pow(d[i + 1] / 255, 2.2) + Math.pow(d[i + 2] / 255, 2.2)) / 3;
-      fineAvg.value = sum / 4096; m.map = t; });
-    if (e.normal) texLoader.load('textures/' + e.normal, t => { m.normalMap = prep(t); if (e.normalFlipY) m.normalScale.y = -1; });
-    if (e.roughness != null) m.roughness = e.roughness;
-  });
-}
-pbr('oak', 3.0, { roughness: 0.55, metalness: 0 }, 8);
-pbr('resin', 1.2, { roughness: 0.32, metalness: 0 }, 6);
-pbr('steel', 1.5, { roughness: 0.28, metalness: 1 }, 5);
-pbr('rubber', 1.0, { roughness: 0.9, metalness: 0 }, 4);
-const _tu = new THREE.Vector3(), _tv = new THREE.Vector3(), _tn = new THREE.Vector3();
-// TB: a textured box in real metres, local to the current prop. Edges are bevelled; grain names the axis the swatch runs along.
-function TB(mat, x0, y0, z0, x1, y1, z1, o = {}) {
-  const b = PBR[mat], a = (x1 - x0) / 2, bb = (y1 - y0) / 2, c = (z1 - z0) / 2, t = Math.min(o.bevel ?? 0.003, a * 0.45, bb * 0.45, c * 0.45), half = [a, bb, c];
-  const ctr = [T.x + (x0 + x1) / 2, (y0 + y1) / 2, T.z + (z0 + z1) / 2], tile = TILE[mat], gi = { x: 0, y: 1, z: 2 }[o.grain || 'x'], sh = o.shade ?? 1;
-  const P = (k, s) => [0, 1, 2].map(i => s[i] * (i === k ? half[i] : half[i] - t));
-  const tri = (p, q, r) => {
-    _tu.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); _tv.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); _tn.crossVectors(_tu, _tv);
-    if (_tn.lengthSq() < 1e-16) return; _tn.normalize();
-    if (_tn.x * (p[0] + q[0] + r[0]) + _tn.y * (p[1] + q[1] + r[1]) + _tn.z * (p[2] + q[2] + r[2]) < 0) { const w = q; q = r; r = w; _tn.negate(); }
-    const an = [Math.abs(_tn.x), Math.abs(_tn.y), Math.abs(_tn.z)], ax = an.indexOf(Math.max(...an)), oth = [0, 1, 2].filter(i => i !== ax), ui = oth.includes(gi) ? gi : oth[0], vi = oth.find(i => i !== ui);
-    for (const v of [p, q, r]) { const w = [ctr[0] + v[0], ctr[1] + v[1], ctr[2] + v[2]]; b.pos.push(w[0] * S, w[1] * S, w[2] * S); b.nor.push(_tn.x, _tn.y, _tn.z); b.uv.push(w[ui] / tile, w[vi] / tile); const k = sh * (_tn.y < -0.5 ? 0.6 : 1); b.col.push(k, k, k); }
-  };
-  const quad = (p0, p1, p2, p3) => { tri(p0, p1, p2); tri(p0, p2, p3); };
-  for (let k = 0; k < 3; k++) for (const s of [-1, 1]) { const o1 = (k + 1) % 3, o2 = (k + 2) % 3, sg = (u, v) => { const g = [0, 0, 0]; g[k] = s; g[o1] = u; g[o2] = v; return g; }; quad(P(k, sg(1, 1)), P(k, sg(1, -1)), P(k, sg(-1, -1)), P(k, sg(-1, 1))); }
-  if (t > 1e-5) {
-    for (let k1 = 0; k1 < 3; k1++) for (let k2 = k1 + 1; k2 < 3; k2++) { const k3 = 3 - k1 - k2; for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) { const sg = s3 => { const g = [0, 0, 0]; g[k1] = s1; g[k2] = s2; g[k3] = s3; return g; }; quad(P(k1, sg(-1)), P(k1, sg(1)), P(k2, sg(1)), P(k2, sg(-1))); } }
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) tri(P(0, [sx, sy, sz]), P(1, [sx, sy, sz]), P(2, [sx, sy, sz]));
-  }
-  return o.solid === false ? null : addCol(T.x + x0, y0, T.z + z0, T.x + x1, y1, T.z + z1, o.climb);
-}
-// TG: any other shape (tubes, discs), built in real metres local to the prop
-function TG(mat, geo, o = {}) {
-  const b = PBR[mat]; if (geo.index) { const n = geo.toNonIndexed(); geo.dispose(); geo = n; }
-  const p = geo.attributes.position.array, n = geo.attributes.normal.array, uv = geo.attributes.uv ? geo.attributes.uv.array : null, us = o.uv || 4, sh = o.shade ?? 1;
-  for (let i = 0; i < p.length / 3; i++) { b.pos.push((T.x + p[i * 3]) * S, p[i * 3 + 1] * S, (T.z + p[i * 3 + 2]) * S); b.nor.push(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]); b.uv.push(uv ? uv[i * 2] * us : 0, uv ? uv[i * 2 + 1] * us : 0); b.col.push(sh, sh, sh); }
-  geo.dispose();
-}
-const tube = (pts, r, seg = 20) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), seg, r, 8, false);
-const rod = (a, b, r) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, 8, false);
-function pull(cx, cy, cz, axis, face) {   // wire drawer pull standing 3 cm proud of a front; face is +z or -x
-  const L = 0.06, r = 0.004, d = 0.03, e = face === 'z' ? [[cx - L, cy, cz + d], [cx + L, cy, cz + d]] : axis === 'y' ? [[cx - d, cy - L, cz], [cx - d, cy + L, cz]] : [[cx - d, cy, cz - L], [cx - d, cy, cz + L]];
-  TG('steel', rod(e[0], e[1], r));
-  for (const q of e) TG('steel', rod(q, face === 'z' ? [q[0], q[1], cz] : [cx, q[1], q[2]], r));
-}
-
 // The L-shaped lab desk in the corner by the door wall: drawers, kneehole, double sink with taps, cupboard, backsplash.
 at('lab_desk_L', 12.2, 0, 0, () => {
   const F = 0.56, R = 1.218;   // carcass front on the long arm (facing +z) and on the return arm (facing -x)
@@ -547,9 +577,7 @@ at('corner_wall_cabinet', 12.5, 0, 0, () => {   // still a plain blockout
   B(0, 1.5, 0, 1.5, 2.3, 0.35, C.wood); for (let i = 0; i < 2; i++) B(0.06 + i * 0.72, 1.56, 0.35, 0.72 + i * 0.72, 2.24, 0.356, C.glass, { solid: false });
   B(0.3, 1.38, 0.02, 1.2, 1.42, 0.08, 0, { solid: false, mat: GLOW(0xeaf4ff) });
 });
-for (const k in PBR) { const b = PBR[k]; if (!b.pos.length) continue; const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-  b.mesh = new THREE.Mesh(g, b.m); scene.add(b.mesh); b.pos = b.nor = b.uv = b.col = null; }
+
 
 // hanging planets (solid, so they can become landing spots later)
 for (const [x, y, z, r, c] of [[5.0, 2.75, 3.0, 0.12, 0xe8843c], [6.5, 2.55, 4.6, 0.22, 0xe8c060], [8.4, 2.8, 5.0, 0.1, 0x3f8ad0], [9.8, 2.7, 5.4, 0.09, C.grey], [3.6, 2.7, 4.4, 0.1, 0x4fb0a0], [11.2, 2.6, 4.7, 0.16, 0xd8b880]]) {
@@ -572,6 +600,9 @@ const SWITCH = new THREE.Vector3(13.8 * S, 2.1 * S + 0.5, 6.3 * S);
   const wm = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.1, depthWrite: false, fog: false });
   for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(12 + rnd() * 20, 0.15, 0.15), wm); m.position.set((10 + rnd() * 3) * S, (1.85 + rnd() * 0.7) * S, (2.95 + rnd() * 0.5) * S); scene.add(m); }
 }
+for (const k in PBR) { const b = PBR[k]; if (!b.pos.length) continue; const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+  b.mesh = new THREE.Mesh(g, b.m); scene.add(b.mesh); b.pos = b.nor = b.uv = b.col = null; }
 { // build the merged static mesh
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(batch.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(batch.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(batch.col, 3));

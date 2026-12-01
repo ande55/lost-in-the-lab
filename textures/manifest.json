@@ -1,1 +1,45 @@
-{}
+{
+ "oak": {
+  "color": "oak_color.jpg",
+  "normal": "oak_normal.jpg"
+ },
+ "walnut": {
+  "color": "walnut_color.jpg",
+  "normal": "walnut_normal.jpg"
+ },
+ "resin": {
+  "color": "resin_color.jpg",
+  "normal": "resin_normal.jpg"
+ },
+ "floor": {
+  "color": "floor_color.jpg"
+ },
+ "wall": {
+  "color": "wall_color.jpg"
+ },
+ "ceiling": {
+  "color": "ceiling_color.jpg"
+ },
+ "laminate": {
+  "color": "laminate_color.jpg"
+ },
+ "plastic": {
+  "color": "plastic_color.jpg",
+  "rough": "plastic_rough.jpg"
+ },
+ "cork": {
+  "color": "cork_color.jpg"
+ },
+ "cardboard": {
+  "color": "cardboard_color.jpg"
+ },
+ "fabric": {
+  "color": "fabric_color.jpg"
+ },
+ "denim": {
+  "color": "denim_color.jpg"
+ },
+ "steel": {
+  "rough": "steel_rough.jpg"
+ }
+}
