@@ -50,7 +50,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
   <div id="start">
     <div class="card">
       <h1>TINY PROFESSOR // GRAYBOX 01</h1>
-      <p>You are 4 cm tall. The switch that broke off the machine is on top of the tall cabinets at the lab end, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple. Long falls hurt, and a big one is fatal. A roach patrols the floor at the lab end: sprint away or get off the ground.</p>
+      <p>You are 4 cm tall. The switch that broke off the machine is on top of the tall cabinets at the lab end, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple. Long falls hurt, and a big one is fatal. A roach patrols the floor at the lab end: sprint away, get off the ground, or build a spear from the toothpick and the pin.</p>
       <div class="cols">
         <div>
           <h2>Quest 3</h2>
@@ -63,6 +63,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             <dt>Let go</dt><dd>With your head above a ledge, to step onto it</dd>
             <dt>Over shoulder</dt><dd>Let go there to stow an item; grip there to take one out</dd>
             <dt>Trigger</dt><dd>Fire grapple, hold to reel in. Hooked at your feet, it is a rope: stick back lowers you</dd>
+            <dt>Spear</dt><dd>Hold it with grip and thrust the tip into the roach</dd>
             <dt>B / Y</dt><dd>Dismiss a message</dd>
           </dl>
         </div>
@@ -73,6 +74,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             <dt>Space</dt><dd>Jump; step onto a ledge while climbing; hold in the air to glide</dd>
             <dt>Hold E</dt><dd>Climb a cable, spill or tape (W up, S down)</dd>
             <dt>Click / F</dt><dd>Fire grapple, hold to reel in. Aimed at your feet it ties off: S lowers, W climbs</dd>
+            <dt>R / right-click</dt><dd>Thrust the spear</dd>
             <dt>Hold T</dt><dd>Fast-forward the day</dd>
           </dl>
         </div>
@@ -497,6 +499,13 @@ function itemMesh(kind) {
   if (kind === 'clip') { const m = M(0xc8ccd4); for (const [x, y, w, h] of [[-.15, .6, .06, 1.2], [.15, .65, .06, 1.1], [0, 1.2, .36, .06], [0, .05, .36, .06]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, .06), m); b.position.set(x, y, 0); g.add(b); } }
   if (kind === 'string') { const b = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 14), M(0xe9e2c8)); b.position.y = 0.8; g.add(b); const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .8, .05), M(0xe9e2c8)); st.position.y = .4; g.add(st); }
   if (kind === 'glove') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.08), M(0x9fd8e8)); b.position.y = 0.7; b.rotation.z = 0.15; g.add(b); }
+  if (kind === 'pick') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 0.08), M(0xe2c48a)); b.position.y = 1.3; b.rotation.z = 0.12; g.add(b); }
+  if (kind === 'pin') { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.03, 0.9, 6), M(0xc8ccd4)); b.position.y = 0.55; g.add(b); const hd = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), M(0xd83a3a)); hd.position.y = 1.05; g.add(hd); }
+  if (kind === 'spear') {   // built along -z so it points where the hand points; the hand holds it a third of the way up
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.6), M(0xe2c48a)); sh.position.z = -0.7; g.add(sh);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.05, 0.6, 6), M(0xc8ccd4)); tip.rotation.x = -Math.PI / 2; tip.position.z = -2.3; g.add(tip);
+    for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.03), M(0xe9e2c8)); w.position.z = -1.9 - i * 0.05; g.add(w); }
+  }
   if (kind === 'picks') for (const r of [-0.12, 0.1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.4, 0.07), M(0xe2c48a)); b.position.set(r * 2, 1.2, 0); b.rotation.z = r; g.add(b); }
   return g;
 }
@@ -505,6 +514,9 @@ const items = [
   { id: 'string', name: 'STRING', mesh: itemMesh('string'), at: [7.6 * S, 0.9 * S, 3.1 * S] },
   { id: 'glove', name: 'GLOVE SCRAP', mesh: itemMesh('glove'), at: [11.75 * S, 0.9 * S, 2.95 * S] },
   { id: 'picks', name: 'TOOTHPICKS', mesh: itemMesh('picks'), at: [5.52 * S, 0.74 * S, 4.8 * S] },
+  { id: 'pick', name: 'TOOTHPICK', mesh: itemMesh('pick'), at: [7.3 * S, 0, 4.25 * S] },
+  { id: 'pin', name: 'PIN', mesh: itemMesh('pin'), at: [9.55 * S, 0, 4.7 * S] },
+  { id: 'spear', name: 'SPEAR', mesh: itemMesh('spear'), at: [0, -200, 0], crafted: true, hold: [0, 0, 0] },
 ];
 for (const [i, it] of items.entries()) {
   it.mesh.position.set(...it.at); scene.add(it.mesh); it.got = false; it.hand = null; it.stowed = false; it.n = i;
@@ -513,6 +525,7 @@ for (const [i, it] of items.entries()) {
   it.halo.position.y = 0.8; it.mesh.add(it.halo);
   it.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 7, 8), it.halo.material); it.beam.position.y = 4; it.mesh.add(it.beam);
 }
+for (const it of items) if (it.crafted) { it.got = true; it.mesh.removeFromParent(); it.halo.position.set(0, 0, -0.7); it.beam.position.set(0, 3.5, -0.7); }
 function glowItems() { for (const it of items) if (!it.got) { const k = 0.5 + 0.5 * Math.sin(clock * 3.2 + it.n * 1.7), loose = !it.hand && !it.stowed; it.halo.visible = it.beam.visible = loose; it.halo.scale.setScalar(0.8 + 0.35 * k); it.halo.material.opacity = 0.1 + 0.22 * k; } }
 // backpack: let go of an item over your shoulder to stow it; grip there with an empty hand to take one out
 const pack = [], tray = new THREE.Group(); tray.visible = false; rig.add(tray); let trayT = 0;
@@ -521,7 +534,7 @@ const _pz = new THREE.Vector3(), _pf = new THREE.Vector3();
 function headFwd() { return _pf.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize(); }
 function packZone(h) { headFwd(); _pz.copy(camera.position).addScaledVector(_pf, -0.2); _pz.y -= 0.1; return h.c.position.distanceTo(_pz) < 0.34; }
 function buzz(h, v = 0.5, ms = 60) { const a = h && h.src && h.src.gamepad && h.src.gamepad.hapticActuators; if (a && a[0] && a[0].pulse) a[0].pulse(v, ms); }
-function give(it, h) { it.stowed = false; it.hand = h; h.item = it; h.c.add(it.mesh); it.mesh.position.set(0, -0.5, -0.05); it.mesh.rotation.set(0, 0, 0); it.mesh.scale.setScalar(1); buzz(h); }
+function give(it, h) { it.stowed = false; it.hand = h; h.item = it; h.c.add(it.mesh); it.mesh.position.set(...(it.hold || [0, -0.5, -0.05])); it.mesh.rotation.set(0, 0, 0); it.mesh.scale.setScalar(1); buzz(h); }
 function stow(h) { const it = h.item; it.mesh.removeFromParent(); it.hand = null; it.stowed = true; h.item = null; pack.push(it); buzz(h, 0.7, 90); toast(`${it.name} stowed. Backpack holds ${pack.length}.`, 2); }
 function closeTray() { for (const it of pack) { it.mesh.removeFromParent(); it.mesh.scale.setScalar(1); } tray.visible = false; }
 function openPack(h) {
@@ -533,10 +546,11 @@ function openPack(h) {
   tray.visible = true; trayT = 8; buzz(h);
 }
 function traySlot(h) { if (!tray.visible) return null; for (const it of pack) if (it.mesh.getWorldPosition(_pz).distanceTo(h.w) < 0.2) return it; return null; }
-let hasGrapple = false, hasWingsuit = false, won = false;
+let hasGrapple = false, hasWingsuit = false, hasSpear = false, won = false;
 const RECIPES = [
   { id: 'grapple', parts: ['clip', 'string'], msg: 'GRAPPLE BUILT. Aim, hold trigger to reel in.' },
   { id: 'wingsuit', parts: ['glove', 'picks'], msg: 'WINGSUIT BUILT. In the air, spread your arms (or hold Space) to glide.' },
+  { id: 'spear', parts: ['pick', 'pin'], makes: 'spear', msg: 'SPEAR BUILT. Thrust the tip into the roach (keyboard: R).' },
 ];
 const item = id => items.find(i => i.id === id);
 // fall damage and gliding
@@ -551,7 +565,7 @@ const $ = id => document.getElementById(id);
 let toastT = 0;
 function toast(msg, secs = 5) { $('toast').textContent = msg; $('toast').hidden = false; const ls = ['']; for (const w of msg.split(' ')) { if ((ls[ls.length - 1] + ' ' + w).length > 42) ls.push(w); else ls[ls.length - 1] = (ls[ls.length - 1] + ' ' + w).trim(); }
   vrToastTex.draw(ls); vrToast.visible = renderer.xr.isPresenting; toastT = secs; }
-function hud() { $('hudL').textContent = `HEALTH ${Math.round(health)}  ` + (hasGrapple ? '· GRAPPLE ' : '') + (hasWingsuit ? (gliding ? '· GLIDING ' : '· WINGSUIT ') : '') + (pack.length ? `· PACK ${pack.length}` : ''); const hr = (6 + tod * 24) % 24; $('hudR').textContent = `${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')}  ·  HEIGHT ${(rig.position.y / S * 100).toFixed(0)} cm`; }
+function hud() { $('hudL').textContent = `HEALTH ${Math.round(health)}  ` + (hasGrapple ? '· GRAPPLE ' : '') + (hasWingsuit ? (gliding ? '· GLIDING ' : '· WINGSUIT ') : '') + (hasSpear || spearItem.hand || spearItem.stowed ? '· SPEAR ' : '') + (pack.length ? `· PACK ${pack.length}` : ''); const hr = (6 + tod * 24) % 24; $('hudR').textContent = `${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')}  ·  HEIGHT ${(rig.position.y / S * 100).toFixed(0)} cm`; }
 
 // ---------- collision helpers ----------
 // cols are boxes square to the room; rcols are boxes turned about the vertical, tested in their own frame.
@@ -659,15 +673,16 @@ function rayCast(o, d, max) {
 }
 
 // ---------- input ----------
+let rightMouse = false; addEventListener('contextmenu', e => { if (started) e.preventDefault(); });
 const keys = {}; let started = false, dragging = false, pitch = 0, mouseFire = false;
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyQ' && toastT > 0) toastT = 0.001; if (started && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 canvas.addEventListener('mousedown', e => {
   if (!started) return;
-  if (document.pointerLockElement === canvas) { if (e.button === 0) mouseFire = true; }
+  if (document.pointerLockElement === canvas) { if (e.button === 0) mouseFire = true; if (e.button === 2) rightMouse = true; }
   else { dragging = true; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (_) {} }
 });
-addEventListener('mouseup', () => { dragging = false; mouseFire = false; });
+addEventListener('mouseup', () => { dragging = false; mouseFire = false; rightMouse = false; });
 addEventListener('mousemove', e => {
   if (!started || renderer.xr.isPresenting) return;
   if (document.pointerLockElement !== canvas && !dragging) return;
@@ -693,7 +708,7 @@ function pad(h) {
 // ---------- game state ----------
 const grapple = { on: false, anchor: new THREE.Vector3(), col: null, hand: null, stall: 0, mode: 'reel', len: 0 };
 let rappelTips = 2;
-const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xe9e2c8 }));
+const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xe9e2c8 }));
 rope.frustumCulled = false; rope.visible = false; scene.add(rope);
 let climbHand = null, snapReady = true, jumpHeld = false, fireHeld = false, deskClimb = null;
 const fling = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -708,15 +723,17 @@ function syncEnd() { rig.position.x += p.x - p0.x; rig.position.z += p.z - p0.z;
 function craft(r = RECIPES[0]) {
   if (r.done) return;
   r.done = true;
+  const holder = r.parts.map(item).map(i => i.hand).find(Boolean);
   for (const it of r.parts.map(item)) { it.got = true; it.mesh.removeFromParent(); if (it.hand) it.hand.item = null; it.hand = null; const k = pack.indexOf(it); if (k >= 0) pack.splice(k, 1); }
   if (r.id === 'grapple') { hasGrapple = true; for (const h of hands) h.aim.visible = true; }
   if (r.id === 'wingsuit') hasWingsuit = true;
+  if (r.makes) { const it = item(r.makes); if (holder) { it.got = false; give(it, holder); } else hasSpear = true; }   // in VR the new tool lands in your hand; on a keyboard it is simply equipped
   toast(r.msg, 5);
 }
 function fire(origin, dir, hand) {
   const hit = rayCast(origin, dir, GRAPPLE_RANGE);
   if (!hit) { toast('Out of range (30 m)', 1.5); return; }
-  grapple.on = true; grapple.anchor.copy(hit.point); grapple.col = hit.c; grapple.hand = hand; grapple.stall = 0; rope.visible = true; grapple.mode = 'reel';
+  grapple.on = true; grapple.anchor.copy(hit.point); grapple.col = hit.c; grapple.hand = hand; grapple.stall = 0; rope.visible = true; grapple.mode = 'reel'; grapple.bend = null; grapple.wasG = true;
   const c = hit.c, a = grapple.anchor;
   if (grounded && hit.t < 6 && a.y < p.y + 1) {   // hooked something at your feet: this is a tie-off for rappelling, not a pull
     grapple.mode = 'rappel';
@@ -729,7 +746,7 @@ function fire(origin, dir, hand) {
     if (rappelTips-- > 0) toast('Tied off. Step over the edge: stick back lowers you, forward climbs.', 5);
   }
 }
-function release() { grapple.on = false; rope.visible = false; }
+function release() { grapple.on = false; rope.visible = false; grapple.bend = null; }
 
 function update(dt) {
   const vr = renderer.xr.isPresenting;
@@ -757,7 +774,7 @@ function update(dt) {
       else if (s.grip && !h.pg && inPack && !h.item) openPack(h);
       else if (s.grip && !h.pg) {
         const it = items.find(i => !i.got && !i.hand && !i.stowed && i.mesh.getWorldPosition(tmp).setY(tmp.y + 0.6).distanceTo(h.w) < 1.0);
-        if (it) { it.hand = h; h.item = it; h.c.add(it.mesh); it.mesh.position.set(0, -0.5, -0.05); toast(it.name + ' in hand. Let go over your shoulder to stow it.', 4); }
+        if (it) { give(it, h); toast(it.name + ' in hand. Let go over your shoulder to stow it.', 4); }
         else if (nearClimb(h.w.x, h.w.y, h.w.z, 0.4)) { climbHand = h; h.last.copy(h.c.position); release(); }
       }
       if (!s.grip && h.pg) {
@@ -862,11 +879,19 @@ function update(dt) {
     }
   }
   if (grapple.on && grapple.mode === 'rappel') {   // the rope: free while it is slack, holds you once it is taut
-    const a = grapple.anchor; let dx = p.x - a.x, dy = p.y + 1.2 - a.y, dz = p.z - a.z, dist = Math.hypot(dx, dy, dz);
-    if (grounded) { grapple.len = Math.min(RAPPEL_MAX, dist + 0.3); grapple.armed = false; }   // the rope takes up its own slack while you walk
+    const c = grapple.col;
+    if (grapple.bend && grounded && p.y >= c.y1 - 0.1) grapple.bend = null;                       // back on top: the rope runs straight again
+    if (!grapple.bend && grapple.wasG && !grounded && Math.abs(grapple.gy - c.y1) < 0.1) {        // just went over the lip: the rope bends there
+      const q = c.rot ? loc(c, p.x, p.z) : p, cx = clamp(q.x, c.x0, c.x1), cz = clamp(q.z, c.z0, c.z1);
+      if (cx !== q.x || cz !== q.z) { grapple.bend = new THREE.Vector3(cx, c.y1, cz); if (c.rot) unloc(c, cx, cz, grapple.bend); grapple.len = Math.hypot(grapple.bend.x - p.x, grapple.bend.y - (p.y + 1.2), grapple.bend.z - p.z) + 0.3; }
+    }
+    grapple.wasG = grounded; if (grounded) grapple.gy = p.y;
+    const a = grapple.bend || grapple.anchor, ropeMax = RAPPEL_MAX - (grapple.bend ? grapple.bend.distanceTo(grapple.anchor) : 0);
+    let dx = p.x - a.x, dy = p.y + 1.2 - a.y, dz = p.z - a.z, dist = Math.hypot(dx, dy, dz);
+    if (grounded) { grapple.len = Math.min(ropeMax, dist + 0.3); grapple.armed = false; }   // the rope takes up its own slack while you walk
     else {
       if (Math.abs(mz) < 0.3) grapple.armed = true;   // walking forward off the lip must not count as "climb": centre the stick first
-      grapple.len = clamp(grapple.len + (mz < -0.3 ? 7 : mz > 0.3 && grapple.armed ? -7 : 0) * dt, 1.2, RAPPEL_MAX);
+      grapple.len = clamp(grapple.len + (mz < -0.3 ? 7 : mz > 0.3 && grapple.armed ? -7 : 0) * dt, 1.2, ropeMax);
     }
     if (dist > grapple.len) {
       const k = (dist - grapple.len) / dist, wasG = grounded; moveBody(-dx * k, -dy * k, -dz * k); if (wasG && dy * k < 0.01) grounded = true;
@@ -893,7 +918,8 @@ function update(dt) {
   if (grapple.on) {
     const a = rope.geometry.attributes.position;
     if (grapple.hand) grapple.hand.c.getWorldPosition(tmp); else tmp.set(p.x + right.x * 0.3, p.y + 1.2, p.z + right.z * 0.3);
-    a.setXYZ(0, tmp.x, tmp.y, tmp.z); a.setXYZ(1, grapple.anchor.x, grapple.anchor.y, grapple.anchor.z); a.needsUpdate = true;
+    const bd = grapple.bend || grapple.anchor;
+    a.setXYZ(0, tmp.x, tmp.y, tmp.z); a.setXYZ(1, bd.x, bd.y + 0.05, bd.z); a.setXYZ(2, grapple.anchor.x, grapple.anchor.y + 0.05, grapple.anchor.z); a.needsUpdate = true;
   }
 }
 
@@ -929,9 +955,42 @@ function makeRoach() {
     feelers.push({ f, side });
   }
   scene.add(g);
-  return { g, legs, feelers, x: roachPath[0][0], z: roachPath[0][1], yaw: 0, wp: 1, state: 'patrol', timer: 0, lost: 0, biteT: 0, gait: 0, stuck: 0, avoid: 0, avoidT: 0, speed: 0 };
+  return { g, legs, feelers, mats: [shell, dark, pale], hp: 3, flash: 0, x: roachPath[0][0], z: roachPath[0][1], yaw: 0, wp: 1, state: 'patrol', timer: 0, lost: 0, biteT: 0, gait: 0, stuck: 0, avoid: 0, avoidT: 0, speed: 0 };
 }
 const roach = makeRoach();
+// ---------- the spear ----------
+const spearItem = item('spear'), _tip = new THREE.Vector3(), _tipPrev = new THREE.Vector3(), _sd = new THREE.Vector3();
+let spearCool = 0, thrustT = 0, thrustHeld = false, tipInit = false;
+const viewSpear = itemMesh('spear'); viewSpear.visible = false; camera.add(viewSpear);   // keyboard preview: the spear is drawn in front of the camera
+function hurtRoach(h) {
+  const r = roach; if (r.state === 'dead') return;
+  camera.getWorldPosition(_rh); const dx = r.x - _rh.x, dz = r.z - _rh.z, d = Math.hypot(dx, dz) || 1;
+  r.hp--; r.flash = 0.25; r.x += dx / d * 1.6; r.z += dz / d * 1.6; roachPush(r); noise(0.18, 2400, 0.5, 0); buzz(h, 1, 120);
+  if (r.hp <= 0) { r.state = 'dead'; r.timer = 60; r.speed = 0; toast('Roach down. Another will find its way in.', 4); }
+  else { r.state = 'flee'; r.timer = 3.5; toast(`Hit. ${r.hp} more to finish it.`, 1.5); }
+}
+function roachTouch(x, y, z, reach) {   // is this point inside the roach's body?
+  const r = roach, fx = -Math.sin(r.yaw), fz = -Math.cos(r.yaw); if (y > 1.4) return false;
+  return Math.hypot(x - (r.x + fx * 0.6), z - (r.z + fz * 0.6)) < reach || Math.hypot(x - (r.x - fx * 0.5), z - (r.z - fz * 0.5)) < reach;
+}
+function updateSpear(dt) {
+  spearCool -= dt;
+  if (renderer.xr.isPresenting) {
+    viewSpear.visible = false; const h = spearItem.hand; if (!h) { tipInit = false; return; }
+    _tip.set(0, 0, -2.5); spearItem.mesh.localToWorld(_tip); rig.worldToLocal(_sd.copy(_tip));           // tip in the rig's frame, so walking is not a thrust
+    if (tipInit) {
+      const along = _sd.clone().sub(h.c.position).normalize(), v = _sd.clone().sub(_tipPrev).divideScalar(Math.max(dt, 1e-4));
+      if (spearCool <= 0 && v.dot(along) > 1.5 && roachTouch(_tip.x, _tip.y, _tip.z, 0.8)) { spearCool = 0.45; hurtRoach(h); }
+    }
+    _tipPrev.copy(_sd); tipInit = true;
+  } else {
+    viewSpear.visible = hasSpear; if (!hasSpear) return;
+    const want = !!keys.KeyR || rightMouse; if (want && !thrustHeld && thrustT <= 0) { thrustT = 0.3; camera.getWorldPosition(_rh); camera.getWorldDirection(_sd); _sd.y = 0; _sd.normalize();
+      if (spearCool <= 0 && (roachTouch(_rh.x + _sd.x * 2.2, rig.position.y + 0.5, _rh.z + _sd.z * 2.2, 1.0) || roachTouch(_rh.x + _sd.x * 1.2, rig.position.y + 0.5, _rh.z + _sd.z * 1.2, 1.0))) { spearCool = 0.45; hurtRoach(null); } }
+    thrustHeld = want; thrustT -= dt;
+    viewSpear.position.set(0.35, -0.3, -0.5 - Math.max(0, Math.sin(Math.max(0, thrustT) / 0.3 * Math.PI)) * 0.9); viewSpear.rotation.set(-0.05, 0.12, 0);
+  }
+}
 // sound: filtered noise bursts for footsteps and a hiss when it spots you
 let actx = null, noiseBuf = null;
 function initAudio() { try { actx = new (window.AudioContext || window.webkitAudioContext)(); noiseBuf = actx.createBuffer(1, actx.sampleRate / 2, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } catch (_) { actx = null; } }
@@ -966,7 +1025,13 @@ function updateRoach(dt) {
     else { _ro.set(r.x, 0.5, r.z); _rd.set(dx, py + 1 - 0.5, dz); const len = _rd.length(); _rd.divideScalar(len); sees = !rayCast(_ro, _rd, len); }
   }
   r.biteT -= dt; r.timer -= dt;
+  if (r.flash > 0) { r.flash -= dt; const k = Math.max(0, r.flash) * 4; for (const m of r.mats) m.emissive.setRGB(k, k * 0.2, 0); }
+  if (r.state === 'dead') {   // on its back, legs curled; another one turns up after a minute
+    if (r.timer <= 0) { r.state = 'patrol'; r.hp = 3; r.x = roachPath[0][0]; r.z = roachPath[0][1]; r.wp = 1; r.g.rotation.z = 0; }
+    else { r.g.position.set(r.x, 0.75, r.z); r.g.rotation.z = Math.PI; for (const l of r.legs) { l.pv.rotation.z = l.side * 0.9; l.pv.rotation.y = l.side * l.base * 0.4; } return; }
+  }
   let tx = r.x, tz = r.z, speed = 0;
+  if (r.state === 'flee') { tx = r.x - dx; tz = r.z - dz; speed = ROACH.chase * 1.15; if (r.timer <= 0) r.state = 'patrol'; }
   if (r.state === 'patrol' || r.state === 'pause') {
     if (sees) { r.state = 'chase'; r.lost = 0; noise(0.45, 6500, clamp(5 / (dist + 5), 0, 0.5), 0); }
     else if (r.state === 'pause') { if (r.timer <= 0) r.state = 'patrol'; }
@@ -991,7 +1056,7 @@ function updateRoach(dt) {
     tx = px; tz = pz; speed = dist > 2.5 ? ROACH.walk : 0;
     if (low && sees) r.state = 'chase'; else if (r.timer <= 0) r.state = 'patrol';
   }
-  if (health <= 0 && r.state !== 'patrol') r.state = 'patrol';
+  if (health <= 0 && r.state !== 'patrol' && r.state !== 'dead') r.state = 'patrol';
   // steer and move
   if (speed > 0) {
     let want = Math.atan2(-(tx - r.x), -(tz - r.z));
@@ -1021,7 +1086,7 @@ renderer.setAnimationLoop(t => {
   clock += dt; tod = (tod + dt / DAY_LEN * (keys.KeyT ? 40 : 1)) % 1; applySky();
   if (started) {
     const steps = dt > 1 / 50 ? 2 : 1; for (let i = 0; i < steps; i++) update(dt / steps);
-    updateRoach(dt); glowItems();
+    updateRoach(dt); updateSpear(dt); glowItems();
     if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').hidden = true; vrToast.visible = false; }
     hud();
   }
@@ -1045,7 +1110,7 @@ $('btnVR').addEventListener('click', async () => {
   $('vrnote').textContent = ok ? 'Headset found. Stand up and clear some floor space.' : 'No VR available in this view. On the Quest, open the hosted copy of this page in the Meta browser.';
 })();
 
-window.__g = { pack, stow, give, openPack, roach, updateRoach, set health(v) { health = v; }, rcols, footprints, get tod() { return tod; }, set tod(v) { tod = v; }, props, keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
+window.__g = { hurtRoach, updateSpear, get hasSpear() { return hasSpear; }, pack, stow, give, openPack, roach, updateRoach, set health(v) { health = v; }, rcols, footprints, get tod() { return tod; }, set tod(v) { tod = v; }, props, keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
 </script>
 
 </body></html>
