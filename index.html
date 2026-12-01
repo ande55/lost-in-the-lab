@@ -50,7 +50,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
   <div id="start">
     <div class="card">
       <h1>TINY PROFESSOR // GRAYBOX 01</h1>
-      <p>You are 4 cm tall. The switch that broke off the machine is on the top shelf, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple.</p>
+      <p>You are 4 cm tall. The switch that broke off the machine is on the top shelf, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple. Long falls hurt, and a big one is fatal.</p>
       <div class="cols">
         <div>
           <h2>Quest 3</h2>
@@ -58,6 +58,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             <dt>Left stick</dt><dd>Walk (click to sprint)</dd>
             <dt>Right stick</dt><dd>Snap turn</dd>
             <dt>A / X</dt><dd>Jump</dd>
+            <dt>Arms out</dt><dd>Glide with the wingsuit; drop an arm to bank</dd>
             <dt>Grip</dt><dd>Grab and pull to climb; pick up items</dd>
             <dt>Let go</dt><dd>With your head above a ledge, to step onto it</dd>
             <dt>Trigger</dt><dd>Fire grapple, hold to reel in</dd>
@@ -68,7 +69,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
           <h2>Keyboard preview</h2>
           <dl>
             <dt>WASD / mouse</dt><dd>Walk and look (Shift sprints)</dd>
-            <dt>Space</dt><dd>Jump; step onto a ledge while climbing</dd>
+            <dt>Space</dt><dd>Jump; step onto a ledge while climbing; hold in the air to glide</dd>
             <dt>Hold E</dt><dd>Climb a cable, spill or tape (W up, S down)</dd>
             <dt>Click / F</dt><dd>Fire grapple, hold to reel in</dd>
           </dl>
@@ -237,6 +238,10 @@ const SWITCH = new THREE.Vector3(2.65 * S, 1.93 * S + 0.5, 0.3 * S);
   b.position.copy(SWITCH).y += 15; scene.add(b);
 }
 
+{ // faint streaks showing where the fan blows
+  const wm = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.12, depthWrite: false, fog: false });
+  for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 12 + rnd() * 20), wm); m.position.set((4.3 + rnd() * 0.9) * S, (1.75 + rnd() * 0.6) * S, (0.7 + rnd() * 1.5) * S); scene.add(m); }
+}
 // text panels
 function label(lines, w, h, px, color = '#7dff9a', bg = 'rgba(10,20,17,.92)') {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
@@ -258,22 +263,37 @@ vrToast.position.set(0, -0.6, -1.8); vrToast.visible = false; vrToast.renderOrde
 function itemMesh(kind) {
   const g = new THREE.Group();
   if (kind === 'clip') { const m = M(0xc8ccd4); for (const [x, y, w, h] of [[-.15, .6, .06, 1.2], [.15, .65, .06, 1.1], [0, 1.2, .36, .06], [0, .05, .36, .06]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, .06), m); b.position.set(x, y, 0); g.add(b); } }
-  else { const b = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 14), M(0xe9e2c8)); b.position.y = 0.8; g.add(b); const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .8, .05), M(0xe9e2c8)); st.position.y = .4; g.add(st); }
+  if (kind === 'string') { const b = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 14), M(0xe9e2c8)); b.position.y = 0.8; g.add(b); const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .8, .05), M(0xe9e2c8)); st.position.y = .4; g.add(st); }
+  if (kind === 'glove') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.08), M(0x9fd8e8)); b.position.y = 0.7; b.rotation.z = 0.15; g.add(b); }
+  if (kind === 'picks') for (const r of [-0.12, 0.1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.4, 0.07), M(0xe2c48a)); b.position.set(r * 2, 1.2, 0); b.rotation.z = r; g.add(b); }
   return g;
 }
 const items = [
   { id: 'clip', name: 'PAPERCLIP', mesh: itemMesh('clip'), at: [4.38 * S, 0, 5.12 * S] },
   { id: 'string', name: 'STRING', mesh: itemMesh('string'), at: [3.5 * S, 0.9 * S, 3.2 * S] },
+  { id: 'glove', name: 'GLOVE SCRAP', mesh: itemMesh('glove'), at: [4.8 * S, 0.83 * S, 0.3 * S] },
+  { id: 'picks', name: 'TOOTHPICKS', mesh: itemMesh('picks'), at: [6.85 * S, 1.93 * S, 0.3 * S] },
 ];
 for (const it of items) { it.mesh.position.set(...it.at); scene.add(it.mesh); it.got = false; it.hand = null; }
-let hasGrapple = false, won = false;
+let hasGrapple = false, hasWingsuit = false, won = false;
+const RECIPES = [
+  { id: 'grapple', parts: ['clip', 'string'], msg: 'GRAPPLE BUILT. Aim, hold trigger to reel in.' },
+  { id: 'wingsuit', parts: ['glove', 'picks'], msg: 'WINGSUIT BUILT. In the air, spread your arms (or hold Space) to glide.' },
+];
+const item = id => items.find(i => i.id === id);
+// fall damage and gliding
+const SAFE_IMPACT = 13, LETHAL_IMPACT = 24;   // m/s: about a 4 m and a 14 m drop at this scale
+const GLIDE_SPEED = 12, GLIDE_SINK = 3;
+const WIND = { x0: 4.25 * S, x1: 5.25 * S, z0: 0.55 * S, z1: 2.4 * S, y0: 1.5 * S, y1: 2.6 * S }; // desk fan on the top shelf blows out into the room
+let health = 100, hurtT = 0, groundT = 0, gliding = false;
+const safe = new THREE.Vector3(START[0] * S, 0, START[1] * S), gdir = new THREE.Vector3(0, 0, -1);
 
 // ---------- UI ----------
 const $ = id => document.getElementById(id);
 let toastT = 0;
 function toast(msg, secs = 5) { $('toast').textContent = msg; $('toast').hidden = false; const ls = ['']; for (const w of msg.split(' ')) { if ((ls[ls.length - 1] + ' ' + w).length > 42) ls.push(w); else ls[ls.length - 1] = (ls[ls.length - 1] + ' ' + w).trim(); }
   vrToastTex.draw(ls); vrToast.visible = renderer.xr.isPresenting; toastT = secs; }
-function hud() { $('hudL').textContent = hasGrapple ? 'GRAPPLE READY' : `PARTS ${items.filter(i => i.got).length}/2`; $('hudR').textContent = `HEIGHT ${(rig.position.y / S * 100).toFixed(0)} cm`; }
+function hud() { $('hudL').textContent = `HEALTH ${Math.round(health)}  ` + (hasGrapple ? '· GRAPPLE ' : '') + (hasWingsuit ? (gliding ? '· GLIDING' : '· WINGSUIT') : ''); $('hudR').textContent = `HEIGHT ${(rig.position.y / S * 100).toFixed(0)} cm`; }
 
 // ---------- collision helpers ----------
 const ov = (c, x0, y0, z0, x1, y1, z1) => x0 < c.x1 && x1 > c.x0 && y0 < c.y1 && y1 > c.y0 && z0 < c.z1 && z1 > c.z0;
@@ -393,12 +413,13 @@ function syncStart() {
 }
 function syncEnd() { rig.position.x += p.x - p0.x; rig.position.z += p.z - p0.z; rig.position.y = p.y; }
 
-function craft() {
-  if (hasGrapple) return;
-  hasGrapple = true;
-  for (const it of items) { it.got = true; it.mesh.removeFromParent(); if (it.hand) it.hand.item = null; it.hand = null; }
-  for (const h of hands) h.aim.visible = true;
-  toast('GRAPPLE BUILT. Aim, hold trigger to reel in.', 4);
+function craft(r = RECIPES[0]) {
+  if (r.done) return;
+  r.done = true;
+  for (const it of r.parts.map(item)) { it.got = true; it.mesh.removeFromParent(); if (it.hand) it.hand.item = null; it.hand = null; }
+  if (r.id === 'grapple') { hasGrapple = true; for (const h of hands) h.aim.visible = true; }
+  if (r.id === 'wingsuit') hasWingsuit = true;
+  toast(r.msg, 5);
 }
 function fire(origin, dir, hand) {
   const hit = rayCast(origin, dir, GRAPPLE_RANGE);
@@ -416,6 +437,7 @@ function update(dt) {
     for (const h of hands) {
       const s = pad(h); if (!s) continue;
       h.c.getWorldPosition(h.w);
+      h.side = s.side;
       if (s.side === 'left') { mx = Math.abs(s.x) > 0.15 ? s.x : 0; mz = Math.abs(s.y) > 0.15 ? -s.y : 0; sprint = s.stick; }
       if (s.side === 'right') {
         if (Math.abs(s.x) > 0.6 && snapReady) { // snap turn about the head
@@ -447,7 +469,7 @@ function update(dt) {
         h.aim.scale.z = len; h.aim.position.z = -len / 2; h.aim.material.color.set(hit ? 0x7dff9a : 0xffffff);
       }
     }
-    if (items[0].hand && items[1].hand && items[0].hand.w.distanceTo(items[1].hand.w) < 0.6) craft();
+    for (const r of RECIPES) { const [a, b] = r.parts.map(item); if (a.hand && b.hand && a.hand.w.distanceTo(b.hand.w) < 0.6) craft(r); }
     jump = a && !jumpHeld; jumpHeld = a;
   } else {
     mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -510,16 +532,33 @@ function update(dt) {
     if (grounded) { vel.x = tmp.x; vel.z = tmp.z; if (jump) { vel.y = JUMP; grounded = false; } }
     else { const k = Math.min(1, 3 * dt); vel.x += (tmp.x - vel.x) * k; vel.z += (tmp.z - vel.z) * k; }
     vel.y = Math.max(vel.y - GRAV * dt, -45);
-    const wasGrounded = grounded;
+    // wingsuit: arms spread (VR) or Space held (keyboard) while falling
+    const L = hands.find(h => h.side === 'left'), R = hands.find(h => h.side === 'right');
+    const spread = vr ? !!(L && R && L.src && R.src && L.c.position.distanceTo(R.c.position) > 1.1) : !!keys.Space;
+    const was = gliding; gliding = hasWingsuit && !grounded && spread && vel.y < 0;
+    if (gliding) {
+      if (!was || !vr) gdir.copy(fwd);
+      if (vr) gdir.applyAxisAngle(UP, (R.c.position.y - L.c.position.y) * 1.8 * dt);   // drop an arm to bank that way
+      vel.x = gdir.x * GLIDE_SPEED; vel.z = gdir.z * GLIDE_SPEED; vel.y = Math.max(vel.y, -GLIDE_SINK);
+      if (p.x > WIND.x0 && p.x < WIND.x1 && p.z > WIND.z0 && p.z < WIND.z1 && p.y > WIND.y0 && p.y < WIND.y1) { vel.z += 8; vel.y = 1; }
+    }
+    const wasGrounded = grounded, vy = vel.y;
     moveBody(vel.x * dt, vel.y * dt, vel.z * dt);
-    if (wasGrounded && !grounded && vel.y <= 0) { /* walked off an edge: fall naturally */ }
+    if (grounded && !wasGrounded && -vy > SAFE_IMPACT) {
+      health -= (-vy - SAFE_IMPACT) / (LETHAL_IMPACT - SAFE_IMPACT) * 100; hurtT = 5;
+      if (health > 0) toast(`Hard landing. Health ${Math.round(health)}.`, 2.5);
+    }
   }
+  if (grounded) { gliding = false; groundT += dt; if (groundT > 1 && health > 0) safe.copy(p); } else groundT = 0;
+  if (hurtT > 0) hurtT -= dt; else health = Math.min(100, health + 6 * dt);
+  if (health <= 0) { p.copy(safe); vel.set(0, 0, 0); health = 100; release(); toast('That fall was fatal. Back to your last safe footing.', 5); }
   syncEnd();
 
   // --- pickups, goal, rope ---
   if (!vr) for (const it of items) if (!it.got && Math.hypot(it.mesh.position.x - p.x, it.mesh.position.z - p.z) < 1.6 && Math.abs(it.mesh.position.y - p.y) < 2.5) {
     it.got = true; it.mesh.removeFromParent();
-    if (items.every(i => i.got)) craft(); else toast(it.name + ' picked up. One more part to find.', 4);
+    const r = RECIPES.find(r => r.parts.includes(it.id));
+    if (r.parts.every(id => item(id).got)) craft(r); else toast(it.name + ' picked up. One more part to find.', 4);
   }
   if (!won) {
     let d = Math.hypot(SWITCH.x - p.x, SWITCH.y - (p.y + 1), SWITCH.z - p.z);
@@ -562,7 +601,7 @@ $('btnVR').addEventListener('click', async () => {
   $('vrnote').textContent = ok ? 'Headset found. Stand up and clear some floor space.' : 'No VR available in this view. On the Quest, open the hosted copy of this page in the Meta browser.';
 })();
 
-window.__g = { keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get grounded() { return grounded; } };
+window.__g = { keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
 </script>
 
 </body></html>
