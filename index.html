@@ -50,7 +50,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
   <div id="start">
     <div class="card">
       <h1>TINY PROFESSOR // GRAYBOX 01</h1>
-      <p>You are 4 cm tall. The switch that broke off the machine is on the top shelf, under the red beacon. Anything orange can be climbed. Find the paperclip and the string to build a grapple.</p>
+      <p>You are 4 cm tall. The switch that broke off the machine is on the top shelf, under the red beacon. You can only climb what a 4 cm person could: hanging cables, tacky spills, peeling tape and cloth. Your hand turns green when it can grip. Find the paperclip and the string to build a grapple.</p>
       <div class="cols">
         <div>
           <h2>Quest 3</h2>
@@ -58,9 +58,10 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             <dt>Left stick</dt><dd>Walk (click to sprint)</dd>
             <dt>Right stick</dt><dd>Snap turn</dd>
             <dt>A / X</dt><dd>Jump</dd>
-            <dt>Grip</dt><dd>Grab orange and pull to climb; pick up items</dd>
+            <dt>Grip</dt><dd>Grab and pull to climb; pick up items</dd>
             <dt>Let go</dt><dd>With your head above a ledge, to step onto it</dd>
             <dt>Trigger</dt><dd>Fire grapple, hold to reel in</dd>
+            <dt>B / Y</dt><dd>Dismiss a message</dd>
           </dl>
         </div>
         <div>
@@ -68,7 +69,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
           <dl>
             <dt>WASD / mouse</dt><dd>Walk and look (Shift sprints)</dd>
             <dt>Space</dt><dd>Jump; step onto a ledge while climbing</dd>
-            <dt>Hold E</dt><dd>Climb orange (W up, S down)</dd>
+            <dt>Hold E</dt><dd>Climb a cable, spill or tape (W up, S down)</dd>
             <dt>Click / F</dt><dd>Fire grapple, hold to reel in</dd>
           </dl>
         </div>
@@ -121,14 +122,14 @@ const mats = {};
 const M = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
 const GLOW = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
 const C = { wall: 0x6f9a8c, wall2: 0x5d8477, wood: 0xb07a3a, wood2: 0x94642c, top: 0x4a4a52, metal: 0x8a8f98,
-  card: 0xb98a55, climb: 0xff8a1e, door: 0xa8322a, coat: 0xe8e4d8, beige: 0xcfc6ad, dark: 0x2a2a2e, book: 0x5a6fa0, cream: 0xd8cfb4 };
+  card: 0xb98a55, cable: 0x1b1b20, goo: 0xd9a21e, blue: 0x3aa0ff, tape: 0xd9c07a, door: 0xa8322a, coat: 0xe8e4d8, beige: 0xcfc6ad, dark: 0x2a2a2e, book: 0x5a6fa0, cream: 0xd8cfb4 };
 
 function addCol(x0, y0, z0, x1, y1, z1, climb) {
   const c = { x0: x0 * S, y0: y0 * S, z0: z0 * S, x1: x1 * S, y1: y1 * S, z1: z1 * S, climb: !!climb };
   cols.push(c); return c;
 }
 function B(x0, y0, z0, x1, y1, z1, color, o = {}) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) * S, (y1 - y0) * S, (z1 - z0) * S), o.mat || M(o.climb ? C.climb : color));
+  const m = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) * S, (y1 - y0) * S, (z1 - z0) * S), o.mat || M(color));
   m.position.set((x0 + x1) / 2 * S, (y0 + y1) / 2 * S, (z0 + z1) / 2 * S);
   if (o.hidden) m.visible = false;
   scene.add(m);
@@ -165,7 +166,8 @@ for (const [x, z] of [[1.5, 1.2], [1.5, 3.8], [5, 1.0], [5, 4.2]]) B(x - 0.6, 2.
 
 // wall bench (along wall x=0)
 B(0, 0, 0.4, 0.6, 0.86, 5.0, C.wood); B(0, 0.86, 0.4, 0.6, 0.9, 5.0, C.top);
-B(0.6, 0, 2.0, 0.61, 0.9, 2.4, 0, { climb: true });                 // drawer stack you can climb
+B(0.6, 0, 2.12, 0.606, 0.9, 2.2, C.goo, { climb: true });              // tacky reagent that ran down the front
+B(0.05, 0.9, 2.1, 0.6, 0.905, 2.22, C.goo, { solid: false });
 B(0.08, 0.9, 3.6, 0.5, 1.25, 4.2, C.beige);                          // oscilloscope
 B(0.5, 0.98, 3.68, 0.505, 1.2, 3.98, 0, { solid: false, mat: GLOW(0x39ff7a) });
 B(0.1, 0.9, 2.9, 0.4, 0.94, 3.2, C.dark); B(0.2, 0.94, 3.0, 0.28, 1.3, 3.08, C.dark); B(0.2, 1.24, 3.0, 0.42, 1.3, 3.08, C.dark); // microscope
@@ -176,10 +178,10 @@ B(0, 1.2, 2.7, 0.02, 1.9, 3.6, 0xa9773f, { solid: false });                     
 
 // island bench with the blast crater
 B(3.0, 0, 2.4, 4.6, 0.86, 3.4, C.wood2); B(3.0, 0.86, 2.4, 4.6, 0.9, 3.4, C.top);
-B(3.4, 0, 3.4, 3.43, 0.9, 3.43, 0, { climb: true });                 // power cable: the no-tools way up
-B(3.9, 0.3, 3.4, 4.5, 0.5, 3.75, C.wood); B(3.9, 0.3, 3.75, 4.5, 0.5, 3.76, 0, { climb: true });   // open drawer 1
-B(3.9, 0.52, 3.4, 4.5, 0.7, 3.58, C.wood); B(3.9, 0.52, 3.58, 4.5, 0.7, 3.59, 0, { climb: true }); // open drawer 2
-B(3.9, 0.7, 3.4, 4.5, 0.9, 3.41, 0, { climb: true });                                               // top drawer front
+B(3.4, 0, 3.4, 3.43, 0.9, 3.43, C.cable, { climb: true });           // power cable hanging off the bench: climbs like a rope
+B(4.5, 0, 3.4, 4.56, 0.9, 3.415, C.blue, { climb: true });            // blue spill dripping down the front, tacky enough to climb
+B(3.9, 0.3, 3.4, 4.45, 0.5, 3.75, C.wood);   // open drawer 1
+B(3.9, 0.52, 3.4, 4.45, 0.7, 3.58, C.wood);  // open drawer 2
 {
   const crater = new THREE.Mesh(new THREE.CircleGeometry(0.28 * S, 20), new THREE.MeshBasicMaterial({ color: 0x0c0c0e }));
   crater.rotation.x = -Math.PI / 2; crater.position.set(3.6 * S, 0.9 * S + 0.05, 2.95 * S); scene.add(crater);
@@ -188,7 +190,7 @@ Cyl(4.0, 0.9, 2.7, 0.08, 0.2, 0x3aa0ff, { taper: 0.35 }); Cyl(3.75, 0.9, 2.62, 0
 Cyl(4.3, 0.9, 3.0, 0.05, 0.12, 0x9aa0a8); B(3.15, 0.9, 2.55, 3.4, 0.93, 2.9, 0xf0ede4);
 // stool
 Cyl(2.6, 0.6, 3.3, 0.17, 0.04, C.wood);
-for (const [dx, dz] of [[-.12, -.12], [.12, -.12], [-.12, .12], [.12, .12]]) B(2.6 + dx - .015, 0, 3.3 + dz - .015, 2.6 + dx + .015, 0.6, 3.3 + dz + .015, 0, { climb: true });
+for (const [dx, dz] of [[-.12, -.12], [.12, -.12], [-.12, .12], [.12, .12]]) B(2.6 + dx - .015, 0, 3.3 + dz - .015, 2.6 + dx + .015, 0.6, 3.3 + dz + .015, C.wood2);
 // desk, bins
 B(0.8, 0.72, 4.5, 2.3, 0.76, 5.3, C.wood); B(0.8, 0, 4.5, 0.84, 0.72, 5.3, C.wood2); B(2.26, 0, 4.5, 2.3, 0.72, 5.3, C.wood2); B(0.84, 0.1, 4.5, 2.26, 0.72, 4.54, C.wood2);
 B(1.2, 0.76, 4.7, 1.5, 0.84, 4.95, C.book); Cyl(1.9, 0.76, 5.0, 0.045, 0.1, 0xdddddd);
@@ -197,11 +199,11 @@ B(0.1, 0, 5.3, 0.4, 0.4, 5.6, C.metal); B(2.6, 0, 5.45, 2.9, 0.4, 5.75, C.metal)
 B(0.5, 0, 0, 1.4, 2.05, 0.04, C.door); B(1.55, 0.05, 0, 1.9, 1.6, 0.06, C.coat, { mat: M(C.coat) });
 cols[cols.length - 1].climb = true;
 
-// shelving along wall z=0. Uprights are climbable only above the second shelf.
+// shelving along wall z=0. Bare metal: grapple only.
 const SH = [0.25, 0.8, 1.35, 1.9];
-for (const y of SH) { B(2.2, y, 0.05, 7.0, y + 0.03, 0.55, C.metal); cols[cols.length - 1].climb = true; B(2.2, y, 0.55, 7.0, y + 0.03, 0.556, 0, { solid: false, mat: M(C.climb) }); }
+for (const y of SH) { B(2.2, y, 0.05, 7.0, y + 0.03, 0.55, C.metal); }
 for (const x of [2.2, 4.6, 7.0]) {
-  B(x - 0.025, 0, 0.53, x + 0.025, 0.8, 0.58, C.metal); B(x - 0.025, 0.8, 0.53, x + 0.025, 2.2, 0.58, 0, { climb: true });
+  B(x - 0.025, 0, 0.53, x + 0.025, 2.2, 0.58, C.metal);
   B(x - 0.025, 0, 0.02, x + 0.025, 2.2, 0.07, C.metal);
 }
 const stock = [ // [shelf, x0, x1, z0, z1, height, colour]
@@ -213,7 +215,7 @@ const stock = [ // [shelf, x0, x1, z0, z1, height, colour]
 for (const [s, x0, x1, z0, z1, h, col] of stock) B(x0, SH[s] + 0.03, z0, x1, SH[s] + 0.03 + h, z1, col);
 Cyl(4.75, 1.93, 0.3, 0.1, 0.03, C.metal); Cyl(4.75, 1.96, 0.3, 0.015, 0.2, C.metal, { solid: false }); Cyl(4.75, 2.1, 0.3, 0.14, 0.04, 0x9aa0a8, { solid: false }).rotation.x = Math.PI / 2; // fan
 // cardboard box on the floor and the rolling cart
-B(5.2, 0, 0.9, 5.7, 0.3, 1.4, C.card); B(5.2, 0, 1.4, 5.7, 0.3, 1.41, 0, { climb: true });
+B(5.2, 0, 0.9, 5.7, 0.3, 1.4, C.card); B(5.4, 0, 1.4, 5.46, 0.3, 1.405, C.tape, { climb: true }); B(5.4, 0.3, 0.9, 5.46, 0.302, 1.4, C.tape, { solid: false }); // peeling packing tape
 B(5.9, 0.64, 0.8, 6.5, 0.7, 1.3, C.metal); B(5.9, 0.26, 0.8, 6.5, 0.3, 1.3, C.metal);
 for (const [x, z] of [[5.9, 0.8], [6.47, 0.8], [5.9, 1.27], [6.47, 1.27]]) B(x, 0, z, x + 0.03, 0.64, z + 0.03, 0x9aa0a8);
 Cyl(6.3, 0.7, 1.1, 0.05, 0.14, 0x3aa0ff, { taper: 0.4 });
@@ -222,7 +224,7 @@ Cyl(6.3, 0.7, 1.1, 0.05, 0.14, 0x3aa0ff, { taper: 0.4 });
 {
   const pg = new THREE.PlaneGeometry(0.21 * S, 0.297 * S), pm = new THREE.MeshLambertMaterial({ color: 0xf2efe6, side: THREE.DoubleSide });
   for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(pg, pm); m.rotation.set(-Math.PI / 2, 0, rnd() * 6.3); m.position.set((2.2 + rnd() * 4.2) * S, 0.03 + i * 0.002, (3.7 + rnd() * 2) * S); scene.add(m); }
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.03 * S, 0.03 * S, 1.9 * S), M(C.climb)); cab.position.set(4.2 * S, 0.6, 4.0 * S); cab.rotation.y = 0.95; scene.add(cab);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.03 * S, 0.03 * S, 1.9 * S), M(C.cable)); cab.position.set(4.2 * S, 0.6, 4.0 * S); cab.rotation.y = 0.95; scene.add(cab);
 }
 const PUDDLE = { x: 4.75 * S, z: 4.35 * S, r: 0.42 * S };
 { const p = new THREE.Mesh(new THREE.CircleGeometry(PUDDLE.r, 24), new THREE.MeshBasicMaterial({ color: 0x3aa0ff, transparent: true, opacity: 0.6 })); p.rotation.x = -Math.PI / 2; p.position.set(PUDDLE.x, 0.04, PUDDLE.z); scene.add(p); }
@@ -244,13 +246,13 @@ function label(lines, w, h, px, color = '#7dff9a', bg = 'rgba(10,20,17,.92)') {
   tex.draw(lines); return tex;
 }
 { // the professor's note, standing in front of the start
-  const t = label(['NOTE TO SELF (IF SHRUNK):', '', 'L-STICK walk   R-STICK turn   A jump', 'GRIP on ORANGE = climb', 'Head above a ledge, let go = step up', 'PAPERCLIP + STRING held together', '   = GRAPPLE (trigger, 30 m)', 'String is up on the island bench.', 'SWITCH: top shelf, red beacon.'], 1024, 512, 46, '#22313a', '#f4e98a');
+  const t = label(['NOTE TO SELF (IF SHRUNK):', '', 'L-STICK walk   R-STICK turn   A jump', 'GRIP cables, goo, tape, cloth = climb', 'Hand goes GREEN when it can grip', 'PAPERCLIP + STRING held together', '   = GRAPPLE (trigger, 30 m)', 'String is up on the island bench.', 'SWITCH: top shelf, red beacon.'], 1024, 512, 46, '#22313a', '#f4e98a');
   const n = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.5), new THREE.MeshBasicMaterial({ map: t }));
   n.position.set(START[0] * S, 2.2, (START[1] - 0.2) * S); scene.add(n);
 }
 const vrToastTex = label([''], 1024, 256, 52);
 const vrToast = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: vrToastTex, transparent: true, depthTest: false, fog: false }));
-vrToast.position.set(0, -0.35, -1.8); vrToast.visible = false; vrToast.renderOrder = 10; camera.add(vrToast);
+vrToast.position.set(0, -0.6, -1.8); vrToast.visible = false; vrToast.renderOrder = 10; camera.add(vrToast);
 
 // ---------- items and crafting ----------
 function itemMesh(kind) {
@@ -347,7 +349,7 @@ function rayCast(o, d, max) {
 
 // ---------- input ----------
 const keys = {}; let started = false, dragging = false, pitch = 0, mouseFire = false;
-addEventListener('keydown', e => { keys[e.code] = true; if (started && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyQ' && toastT > 0) toastT = 0.001; if (started && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 canvas.addEventListener('mousedown', e => {
   if (!started) return;
@@ -363,10 +365,10 @@ addEventListener('mousemove', e => {
 
 const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); rig.add(c);
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.14), M(0xe8c8a0)); c.add(palm);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.14), new THREE.MeshLambertMaterial({ color: 0xe8c8a0 })); c.add(palm);
   const aim = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
   aim.visible = false; c.add(aim);
-  const h = { c, aim, src: null, pg: false, pt: false, last: new THREE.Vector3(), item: null, w: new THREE.Vector3() };
+  const h = { c, aim, palm, src: null, pg: false, pt: false, last: new THREE.Vector3(), item: null, w: new THREE.Vector3() };
   c.addEventListener('connected', e => { h.src = e.data; });
   c.addEventListener('disconnected', () => { h.src = null; });
   return h;
@@ -374,7 +376,7 @@ const hands = [0, 1].map(i => {
 function pad(h) {
   const g = h.src && h.src.gamepad; if (!g) return null;
   const b = i => !!(g.buttons[i] && g.buttons[i].pressed);
-  return { side: h.src.handedness, trig: b(0), grip: b(1), stick: b(3), a: b(4), x: g.axes[2] || 0, y: g.axes[3] || 0 };
+  return { side: h.src.handedness, trig: b(0), grip: b(1), stick: b(3), a: b(4), b: b(5), x: g.axes[2] || 0, y: g.axes[3] || 0 };
 }
 
 // ---------- game state ----------
@@ -392,10 +394,11 @@ function syncStart() {
 function syncEnd() { rig.position.x += p.x - p0.x; rig.position.z += p.z - p0.z; rig.position.y = p.y; }
 
 function craft() {
+  if (hasGrapple) return;
   hasGrapple = true;
-  for (const it of items) { it.got = true; it.mesh.removeFromParent(); if (it.hand) it.hand.item = null; }
+  for (const it of items) { it.got = true; it.mesh.removeFromParent(); if (it.hand) it.hand.item = null; it.hand = null; }
   for (const h of hands) h.aim.visible = true;
-  toast('PAPERCLIP + STRING = GRAPPLE. Aim and hold trigger (or click).', 7);
+  toast('GRAPPLE BUILT. Aim, hold trigger to reel in.', 4);
 }
 function fire(origin, dir, hand) {
   const hit = rayCast(origin, dir, GRAPPLE_RANGE);
@@ -421,6 +424,8 @@ function update(dt) {
         } else if (Math.abs(s.x) < 0.3) snapReady = true;
       }
       a = a || s.a; gripAny = gripAny || s.grip;
+      if (s.b && toastT > 0) toastT = 0.001;
+      h.palm.material.color.set(nearClimb(h.w.x, h.w.y, h.w.z, 0.4) || items.some(i => !i.got && !i.hand && i.mesh.getWorldPosition(tmp).setY(tmp.y + 0.6).distanceTo(h.w) < 1.0) ? 0x7dff9a : 0xe8c8a0);
       if (s.grip && !h.pg) {
         const it = items.find(i => !i.got && !i.hand && i.mesh.getWorldPosition(tmp).setY(tmp.y + 0.6).distanceTo(h.w) < 1.0);
         if (it) { it.hand = h; h.item = it; h.c.add(it.mesh); it.mesh.position.set(0, -0.5, -0.05); toast(it.name + ' in hand. Hold it against the other part.', 4); }
@@ -541,7 +546,7 @@ renderer.setAnimationLoop(t => {
 });
 
 // ---------- start / VR ----------
-function begin() { started = true; $('start').hidden = true; $('hud').hidden = false; $('cross').hidden = renderer.xr.isPresenting; canvas.focus(); toast('Read the note. The cable on the island bench is the way up.', 6); }
+function begin() { started = true; $('start').hidden = true; $('hud').hidden = false; $('cross').hidden = renderer.xr.isPresenting; canvas.focus(); toast('Read the note. The black cable on the island bench is the way up.', 5); }
 $('btnPlay').addEventListener('click', begin);
 $('btnVR').addEventListener('click', async () => {
   try {
