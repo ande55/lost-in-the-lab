@@ -131,10 +131,16 @@ const C = { wall: 0xd9d4c2, base: 0x3d6d7c, ceil: 0xe6e2d6, wood: 0xb5894f, wood
 
 // All plain-coloured geometry is merged into one mesh (one draw call). Each prop is drawn inside at(), so a model can replace its boxes later.
 const batch = { pos: [], nor: [], col: [] }, _col = new THREE.Color();
-let T = { x: 0, z: 0, k: 0 }, drawing = true;
+let T = { x: 0, z: 0, deg: 0, c: 1, s: 0, rot: false }, drawing = true;
 const MODELS = {};   // prop name -> loaded model; filled when GLB files are added
-function at(name, x, z, k, fn) { const o = T, d = drawing; T = { x, z, k }; drawing = !MODELS[name]; props.push({ name, x, z, k }); fn(); T = o; drawing = d; }
-function tx(lx, lz) { const k = T.k; return k === 0 ? [T.x + lx, T.z + lz] : k === 1 ? [T.x + lz, T.z - lx] : k === 2 ? [T.x - lx, T.z - lz] : [T.x - lz, T.z + lx]; }
+const rcols = [], footprints = [];   // rotated colliders; desk and chair outlines for the overlap check
+// at(): draw a prop at (x, z) turned by deg about the vertical. Quarter turns stay as simple boxes; anything else gets rotated collision.
+function at(name, x, z, deg, fn) {
+  const o = T, d = drawing, q = ((deg % 360) + 360) % 360, a = q * Math.PI / 180, quarter = q % 90 === 0;
+  T = { x, z, deg: q, c: quarter ? Math.round(Math.cos(a)) : Math.cos(a), s: quarter ? Math.round(Math.sin(a)) : Math.sin(a), rot: !quarter, a };
+  drawing = !MODELS[name]; props.push({ name, x, z, deg: q }); fn(); T = o; drawing = d;
+}
+function tx(lx, lz) { return [T.x + lx * T.c + lz * T.s, T.z - lx * T.s + lz * T.c]; }
 function addGeo(g, color) {
   if (g.index) { const n = g.toNonIndexed(); g.dispose(); g = n; }
   const p = g.attributes.position.array, n = g.attributes.normal.array; _col.set(color);
@@ -146,6 +152,16 @@ function addCol(x0, y0, z0, x1, y1, z1, climb) {
   cols.push(c); return c;
 }
 function B(lx0, y0, lz0, lx1, y1, lz1, color, o = {}) {
+  if (T.rot) {   // turned prop: the box keeps its own axes, pivoting about the prop origin
+    if (!o.hidden && (drawing || o.mat)) {
+      const g = new THREE.BoxGeometry((lx1 - lx0) * S, (y1 - y0) * S, (lz1 - lz0) * S);
+      g.translate((lx0 + lx1) / 2 * S, (y0 + y1) / 2 * S, (lz0 + lz1) / 2 * S); g.rotateY(T.a); g.translate(T.x * S, 0, T.z * S);
+      if (o.mat) scene.add(new THREE.Mesh(g, o.mat)); else addGeo(g, color);
+    }
+    if (o.solid === false) return null;
+    const c = { x0: lx0 * S, y0: y0 * S, z0: lz0 * S, x1: lx1 * S, y1: y1 * S, z1: lz1 * S, climb: !!o.climb, rot: { px: T.x * S, pz: T.z * S, c: T.c, s: T.s } };
+    rcols.push(c); return c;
+  }
   const [ax, az] = tx(lx0, lz0), [bx, bz] = tx(lx1, lz1);
   const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
   if (!o.hidden && (drawing || o.mat)) {
@@ -155,6 +171,7 @@ function B(lx0, y0, lz0, lx1, y1, lz1, color, o = {}) {
   }
   return o.solid === false ? null : addCol(x0, y0, z0, x1, y1, z1, o.climb);
 }
+function outline(kind, lx0, lz0, lx1, lz1) { footprints.push({ kind, pts: [tx(lx0, lz0), tx(lx1, lz0), tx(lx1, lz1), tx(lx0, lz1)] }); }
 function Cyl(lx, y, lz, r, h, color, o = {}) {
   const [x, z] = tx(lx, lz);
   if (drawing) { const g = new THREE.CylinderGeometry(r * S * (o.taper ?? 1), r * S, h * S, o.seg || 12); if (o.rx) g.rotateX(o.rx); if (o.rz) g.rotateZ(o.rz); g.translate(x * S, (y + h / 2) * S, z * S); addGeo(g, color); }
@@ -264,24 +281,33 @@ const clutter = {
   picks: () => { B(-0.1, Y, -0.25, 0.06, Y + 0.22, -0.1, 0xc9a877); B(0.1, Y, 0.12, 0.16, Y + 0.12, 0.18, 0xa8322a); B(0.12, Y + 0.12, 0.14, 0.125, Y + 0.19, 0.145, C.white, { solid: false }); },
   none: () => {},
 };
-function seat(x, z, k, what = 'none', cdx = 0, cdz = 0, noChair = false) { at('student_desk', x, z, k, () => { desk(); clutter[what](); }); if (!noChair) at('student_chair', x, z, k, () => chair(cdx, cdz)); }
-// the volcano project: six desks pushed together into one big table (k=2 chairs face in from the chalkboard side, k=0 from the lab side)
-for (const [i, z] of [4.3, 4.9, 5.5].entries()) { seat(3.575, z, 2, ['books', 'none', 'apple'][i], [0.05, 0.3, 0][i], [0, 0.1, -0.05][i]); seat(4.025, z, 0, ['none', 'none', 'cup'][i], [0, 0.12, 0.4][i], 0, i === 1); }
-at('volcano_project', 3.8, 4.9, 0, () => {
+// A desk and its chair are separate props; the chair is always clear of the desk edge (0.12 m at rest).
+function seat(x, z, deg, what = 'none', cdx = 0, cdz = 0, noChair = false) {
+  at('student_desk', x, z, deg, () => { desk(); clutter[what](); outline('desk', -0.225, -0.3, 0.225, 0.3); });
+  if (!noChair) at('student_chair', x, z, deg, () => { chair(0.08 + cdx, cdz); outline('chair', 0.35 + cdx, -0.2 + cdz, 0.73 + cdx, 0.2 + cdz); });
+}
+// the volcano project: six desks pushed into one big table, the whole group turned a little off the room's grid
+const VG = { x: 3.8, z: 4.9, deg: -9 }, vg = (lx, lz) => { const a = VG.deg * Math.PI / 180; return [VG.x + lx * Math.cos(a) + lz * Math.sin(a), VG.z - lx * Math.sin(a) + lz * Math.cos(a)]; };
+for (const [i, lz] of [-0.6, 0, 0.6].entries()) {
+  seat(...vg(-0.225, lz), VG.deg + 180, ['books', 'none', 'apple'][i], [0.02, 0.28, 0][i], 0);
+  seat(...vg(0.225, lz), VG.deg, ['none', 'none', 'cup'][i], [0, 0.1, 0.35][i], 0, i === 1);
+}
+at('volcano_project', VG.x, VG.z, VG.deg, () => {
   B(-0.4, Y, -0.42, 0.4, Y + 0.012, 0.42, 0x3f7a45, { solid: false });
   Cyl(0, Y + 0.012, 0, 0.3, 0.1, 0x6a4a3a, { taper: 0.7, seg: 9 }); Cyl(0, Y + 0.11, 0, 0.21, 0.12, 0x7a3a30, { taper: 0.55, seg: 9 }); Cyl(0, Y + 0.23, 0, 0.115, 0.1, 0x8a3028, { taper: 0.5, seg: 9 });
   B(-0.05, Y + 0.33, -0.05, 0.05, Y + 0.335, 0.05, 0, { solid: false, mat: GLOW(0xff5a1e) }); B(-0.02, Y + 0.12, 0.16, 0.03, Y + 0.3, 0.2, 0, { solid: false, mat: GLOW(0xe8421e) });
   for (const [dx, dz, c] of [[0.02, 0.62, 0x3558a8], [0.1, 0.72, C.red], [-0.08, 0.7, 0x2a2a30], [0.0, 0.8, C.green]]) { Ball(dx, Y + 0.06 + Math.abs(dx), dz, 0.028, c); B(dx, Y, dz, dx + 0.006, Y + 0.06 + Math.abs(dx), dz + 0.006, C.dmetal, { solid: false }); }   // molecule model
   B(-0.15, Y, -0.78, 0.1, Y + 0.02, -0.55, 0xb8322a); Ball(0.18, Y + 0.035, -0.6, 0.035, C.green);
 });
-// a pair by the counter with the solar-system model, and loose singles
-seat(2.7, 1.9, 0, 'orrery', 0.1); seat(2.7, 2.5, 0, 'lunch', 0.02, 0.06);
-seat(4.5, 2.2, 3, 'rock', 0.15); seat(5.5, 2.7, 0, 'banana', 0.05, -0.08); seat(4.6, 3.3, 1, 'books', 0.3, 0.1);
-seat(5.5, 4.9, 0, 'picks');                                    // the desk with the toothpicks...
-at('backpack', 5.5, 4.9, 0, () => { B(0.68, 0, -0.16, 0.94, 0.42, 0.2, C.pack, { climb: true }); B(0.94, 0.05, -0.1, 0.99, 0.3, 0.14, 0x2a4688, { solid: false }); });   // ...and the backpack you climb to reach it
-seat(2.6, 6.5, 0, 'rock', 0.2, 0.05); seat(5.3, 6.4, 1, 'cup', 0.1); seat(6.1, 5.9, 2, 'apple', 0.25, -0.1);
-at('student_chair', 2.3, 3.6, 1, () => chair(-0.27));          // a chair left on its own
-B(4.9, 0, 5.75, 5.15, 0.3, 6.0, 0x8a3a6a); B(3.0, 0, 3.25, 3.22, 0.012, 3.5, 0x3558a8, { solid: false }); B(3.3, 0, 6.2, 3.6, 0.02, 6.42, 0xb8322a, { solid: false });   // a second bag, dropped books
+// a pair by the counter with the solar-system model, and loose singles at odd angles
+seat(2.7, 1.7, 8, 'orrery', 0.06); seat(2.78, 2.45, -6, 'lunch', 0.02, 0.04);
+seat(4.6, 1.75, 250, 'rock', 0.12); seat(5.7, 2.5, 22, 'banana', 0.04, -0.05); seat(5.95, 3.75, 160, 'books', 0.2, 0.06);
+seat(5.5, 4.9, 0, 'picks');                                    // the desk with the toothpicks (kept square for the climb)...
+at('backpack', 5.5, 4.9, 0, () => { B(0.78, 0, -0.16, 1.04, 0.42, 0.2, C.pack, { climb: true }); B(1.04, 0.05, -0.1, 1.09, 0.3, 0.14, 0x2a4688, { solid: false }); });   // ...and the backpack you climb to reach it
+seat(2.5, 6.5, -16, 'rock', 0.16, 0.04); seat(5.1, 6.6, 78, 'cup', 0.08); seat(6.45, 6.35, 197, 'apple', 0.2, -0.06);
+at('student_chair', 2.35, 2.95 + 0.25, 38, () => { chair(-0.46); outline('chair', -0.19, -0.2, 0.19, 0.2); });   // a chair left on its own
+at('bag', 4.3, 6.35, 30, () => B(-0.12, 0, -0.12, 0.13, 0.3, 0.13, 0x8a3a6a));
+B(3.0, 0, 3.25, 3.22, 0.012, 3.5, 0x3558a8, { solid: false }); B(2.2, 0, 5.7, 2.5, 0.02, 5.92, 0xb8322a, { solid: false });   // dropped books
 
 // ---- door wall (z = 0) ----
 at('wall_counter', 0.8, 0, 0, () => {
@@ -501,10 +527,21 @@ function toast(msg, secs = 5) { $('toast').textContent = msg; $('toast').hidden 
 function hud() { $('hudL').textContent = `HEALTH ${Math.round(health)}  ` + (hasGrapple ? '· GRAPPLE ' : '') + (hasWingsuit ? (gliding ? '· GLIDING' : '· WINGSUIT') : ''); const hr = (6 + tod * 24) % 24; $('hudR').textContent = `${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')}  ·  HEIGHT ${(rig.position.y / S * 100).toFixed(0)} cm`; }
 
 // ---------- collision helpers ----------
+// cols are boxes square to the room; rcols are boxes turned about the vertical, tested in their own frame.
 const ov = (c, x0, y0, z0, x1, y1, z1) => x0 < c.x1 && x1 > c.x0 && y0 < c.y1 && y1 > c.y0 && z0 < c.z1 && z1 > c.z0;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const p = new THREE.Vector3(), p0 = new THREE.Vector3(), head = new THREE.Vector3(), vel = new THREE.Vector3();
 let grounded = false, bodyH = 1.7;
+const _l = { x: 0, z: 0 };
+function loc(c, x, z) { const r = c.rot, dx = x - r.px, dz = z - r.pz; _l.x = dx * r.c - dz * r.s; _l.z = dx * r.s + dz * r.c; return _l; }
+function unloc(c, lx, lz, out) { const r = c.rot; out.x = r.px + lx * r.c + lz * r.s; out.z = r.pz - lx * r.s + lz * r.c; }
+function hitR(c, y0, y1) { if (y0 >= c.y1 || y1 <= c.y0) return false; loc(c, p.x, p.z); return _l.x - HW < c.x1 && _l.x + HW > c.x0 && _l.z - HW < c.z1 && _l.z + HW > c.z0; }
+function depthR(c) { return Math.min(_l.x + HW - c.x0, c.x1 - (_l.x - HW), _l.z + HW - c.z0, c.z1 - (_l.z - HW)); }
+function pushR(c) { // slide the body out of a turned box by the shortest way
+  const ax = _l.x + HW - c.x0, bx = c.x1 - (_l.x - HW), az = _l.z + HW - c.z0, bz = c.z1 - (_l.z - HW), m = Math.min(ax, bx, az, bz);
+  let lx = _l.x, lz = _l.z; if (m === ax) lx -= ax; else if (m === bx) lx += bx; else if (m === az) lz -= az; else lz += bz;
+  unloc(c, lx, lz, p);
+}
 
 function moveBody(dx, dy, dz) {
   const e = 0.001;
@@ -518,8 +555,13 @@ function moveBody(dx, dy, dz) {
     if (grounded && c.y1 - p.y <= 0.5) { p.y = c.y1; continue; }
     p.z = dz > 0 ? c.z0 - HW : c.z1 + HW; vel.z = 0;
   }
+  for (const c of rcols) if (hitR(c, p.y + e, p.y + bodyH)) { if (grounded && c.y1 - p.y <= 0.5) p.y = c.y1; else pushR(c); }
   p.y += dy; grounded = false;
   for (const c of cols) if (ov(c, p.x - HW, p.y, p.z - HW, p.x + HW, p.y + bodyH, p.z + HW)) {
+    if (dy <= 0) { p.y = c.y1; grounded = true; } else p.y = c.y0 - bodyH;
+    vel.y = 0;
+  }
+  for (const c of rcols) if (hitR(c, p.y, p.y + bodyH)) {
     if (dy <= 0) { p.y = c.y1; grounded = true; } else p.y = c.y0 - bodyH;
     vel.y = 0;
   }
@@ -534,6 +576,7 @@ function unstuck() {
       if (m > 0.12 && c.y1 - p.y <= bodyH + 1.2) p.y = c.y1;
       else if (m === ax) p.x -= ax; else if (m === bx) p.x += bx; else if (m === az) p.z -= az; else p.z += bz;
     }
+    for (const c of rcols) if (hitR(c, p.y + 0.001, p.y + bodyH)) { hit = true; if (depthR(c) > 0.12 && c.y1 - p.y <= bodyH + 1.2) p.y = c.y1; else pushR(c); }
     if (!hit) break;
   }
 }
@@ -545,27 +588,45 @@ function pushOutHead(h) { // keeps the head out of geometry while climbing; retu
     d.sort((a, b) => a[0] - b[0]); const k = d[0];
     out.x += k[1] * k[0]; out.y += k[2] * k[0]; out.z += k[3] * k[0];
   }
+  for (const c of rcols) {
+    const y = h.y + out.y; if (y - r >= c.y1 || y + 0.15 <= c.y0) continue;
+    loc(c, h.x + out.x, h.z + out.z); const x = _l.x, z = _l.z; if (!(x - r < c.x1 && x + r > c.x0 && z - r < c.z1 && z + r > c.z0)) continue;
+    const d = [[x + r - c.x0, -1, 0, 0], [c.x1 - (x - r), 1, 0, 0], [y + 0.15 - c.y0, 0, -1, 0], [c.y1 - (y - r), 0, 1, 0], [z + r - c.z0, 0, 0, -1], [c.z1 - (z - r), 0, 0, 1]];
+    d.sort((a, b) => a[0] - b[0]); const k = d[0], lx = k[1] * k[0], lz = k[3] * k[0];
+    out.x += lx * c.rot.c + lz * c.rot.s; out.y += k[2] * k[0]; out.z += -lx * c.rot.s + lz * c.rot.c;
+  }
   return out;
 }
-function nearClimb(x, y, z, r) { for (const c of cols) if (c.climb && ov(c, x - r, y - r, z - r, x + r, y + r, z + r)) return c; return null; }
+function nearClimb(x, y, z, r) {
+  for (const c of cols) if (c.climb && ov(c, x - r, y - r, z - r, x + r, y + r, z + r)) return c;
+  for (const c of rcols) if (c.climb && y - r < c.y1 && y + r > c.y0) { loc(c, x, z); if (_l.x - r < c.x1 && _l.x + r > c.x0 && _l.z - r < c.z1 && _l.z + r > c.z0) return c; }
+  return null;
+}
 function findLedge(x, z, yLo, yHi, reach) {
   let best = null;
   for (const c of cols) if (c.y1 >= yLo && c.y1 <= yHi && x > c.x0 - reach && x < c.x1 + reach && z > c.z0 - reach && z < c.z1 + reach && (!best || c.y1 > best.y1)) best = c;
+  for (const c of rcols) if (c.y1 >= yLo && c.y1 <= yHi && (!best || c.y1 > best.y1)) { loc(c, x, z); if (_l.x > c.x0 - reach && _l.x < c.x1 + reach && _l.z > c.z0 - reach && _l.z < c.z1 + reach) best = c; }
   return best;
 }
 function standOn(c, x, z) {
   const ix = Math.min(0.35, (c.x1 - c.x0) / 2), iz = Math.min(0.35, (c.z1 - c.z0) / 2);
-  p.set(clamp(x, c.x0 + ix, c.x1 - ix), c.y1, clamp(z, c.z0 + iz, c.z1 - iz));
+  if (c.rot) { loc(c, x, z); unloc(c, clamp(_l.x, c.x0 + ix, c.x1 - ix), clamp(_l.z, c.z0 + iz, c.z1 - iz), p); p.y = c.y1; }
+  else p.set(clamp(x, c.x0 + ix, c.x1 - ix), c.y1, clamp(z, c.z0 + iz, c.z1 - iz));
   vel.set(0, 0, 0); grounded = true; unstuck();
 }
+function slab(c, ox, oy, oz, dx, dy, dz, bt) { // ray against a box in the box's own frame; returns the hit distance or -1
+  let t0 = 0, t1 = bt, ta, tb;
+  if (Math.abs(dx) < 1e-8) { if (ox < c.x0 || ox > c.x1) return -1; } else { ta = (c.x0 - ox) / dx; tb = (c.x1 - ox) / dx; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
+  if (Math.abs(dy) < 1e-8) { if (oy < c.y0 || oy > c.y1) return -1; } else { ta = (c.y0 - oy) / dy; tb = (c.y1 - oy) / dy; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
+  if (Math.abs(dz) < 1e-8) { if (oz < c.z0 || oz > c.z1) return -1; } else { ta = (c.z0 - oz) / dz; tb = (c.z1 - oz) / dz; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
+  return t0;
+}
 function rayCast(o, d, max) {
-  let best = null, bt = max;
-  for (const c of cols) {
-    let t0 = 0, t1 = bt, ta, tb;
-    if (Math.abs(d.x) < 1e-8) { if (o.x < c.x0 || o.x > c.x1) continue; } else { ta = (c.x0 - o.x) / d.x; tb = (c.x1 - o.x) / d.x; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-    if (Math.abs(d.y) < 1e-8) { if (o.y < c.y0 || o.y > c.y1) continue; } else { ta = (c.y0 - o.y) / d.y; tb = (c.y1 - o.y) / d.y; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-    if (Math.abs(d.z) < 1e-8) { if (o.z < c.z0 || o.z > c.z1) continue; } else { ta = (c.z0 - o.z) / d.z; tb = (c.z1 - o.z) / d.z; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-    if (t0 < bt) { bt = t0; best = c; }
+  let best = null, bt = max, t;
+  for (const c of cols) { t = slab(c, o.x, o.y, o.z, d.x, d.y, d.z, bt); if (t >= 0 && t < bt) { bt = t; best = c; } }
+  for (const c of rcols) {
+    const r = c.rot; loc(c, o.x, o.z);
+    t = slab(c, _l.x, o.y, _l.z, d.x * r.c - d.z * r.s, d.y, d.x * r.s + d.z * r.c, bt); if (t >= 0 && t < bt) { bt = t; best = c; }
   }
   return best ? { t: bt, c: best, point: new THREE.Vector3().copy(o).addScaledVector(d, bt) } : null;
 }
@@ -715,7 +776,7 @@ function update(dt) {
     grapple.stall = before.distanceTo(p) < GRAPPLE_SPEED * dt * 0.25 ? grapple.stall + dt : 0;
     if (dist <= 2.5 || grapple.stall > 0.15) {
       const c = grapple.col;
-      const a = grapple.anchor, edge = Math.min(a.x - c.x0, c.x1 - a.x, a.z - c.z0, c.z1 - a.z); // how far in from the lip the hook landed
+      const a = grapple.anchor, q = c.rot ? loc(c, a.x, a.z) : a, edge = Math.min(q.x - c.x0, c.x1 - q.x, q.z - c.z0, c.z1 - q.z); // how far in from the lip the hook landed
       let l = (c.y1 >= p.y - 1.6 && c.y1 - a.y <= 6 && dist < 4 && edge < 10) ? c : null;   // hooked within 6 m of the top: haul yourself over
       if (!l && dist <= 2.5) l = findLedge(p.x, p.z, p.y - 1.6, p.y + bodyH + 0.6, 1.3);
       if (l) { standOn(l, grapple.anchor.x, grapple.anchor.z); release(); }
@@ -805,7 +866,7 @@ $('btnVR').addEventListener('click', async () => {
   $('vrnote').textContent = ok ? 'Headset found. Stand up and clear some floor space.' : 'No VR available in this view. On the Quest, open the hosted copy of this page in the Meta browser.';
 })();
 
-window.__g = { get tod() { return tod; }, set tod(v) { tod = v; }, props, keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
+window.__g = { rcols, footprints, get tod() { return tod; }, set tod(v) { tod = v; }, props, keys, update, camera, rig, p, vel, cols, items, grapple, S, SWITCH, begin, craft, fire, standOn, syncStart, syncEnd, get won() { return won; }, get hasGrapple() { return hasGrapple; }, get hasWingsuit() { return hasWingsuit; }, get health() { return health; }, RECIPES, get grounded() { return grounded; } };
 </script>
 
 </body></html>
