@@ -11,7 +11,8 @@ Repeating surface swatches used by the room. Each slot has a generated stand-in 
 | `resin` | Black Slate | All worktops |
 | `steel` (rough) | Scratched Metal, roughness map | Scratch pattern on sinks, taps, pulls, chair legs |
 | `plastic` | Scratched Polypropylene Plastic (colour removed so it can be tinted) | Chairs, in three colours |
-| `floor` | Terrazzo Floor | Floor |
+| `floor` | Checkered Linoleum Tiles (2048 px) | Floor, by default |
+| `floor_terrazzo` | Terrazzo Floor | Floor, when the address ends in `?floor=terrazzo` |
 | `wall` | Painted Wall Plaster | Walls |
 | `ceiling` | Soundproofed Ceiling | Ceiling |
 | `cork` | Cork | Notice boards |

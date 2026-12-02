@@ -12,7 +12,7 @@
   "normal": "resin_normal.jpg"
  },
  "floor": {
-  "color": "floor_color.jpg"
+  "color": "floor_checker_color.jpg"
  },
  "wall": {
   "color": "wall_color.jpg"
@@ -41,5 +41,8 @@
  },
  "steel": {
   "rough": "steel_rough.jpg"
+ },
+ "floor_terrazzo": {
+  "color": "floor_terrazzo_color.jpg"
  }
 }

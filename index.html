@@ -248,6 +248,7 @@ const envMap = (() => {
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose(); return env;
 })();
 const PBR = {}, texLoader = new THREE.TextureLoader();
+const FLOOR_PICK = (new URLSearchParams(location.search).get('floor') || '').replace(/[^a-z]/g, '');   // add ?floor=terrazzo to the address to compare floors
 // textures/manifest.json lists the photo-scanned swatches that replace the generated stand-ins
 const texManifest = location.protocol.startsWith('http') ? fetch('textures/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({})) : Promise.resolve({});
 // tile: metres one image covers [across the image, up the image]. grainV: the grain runs up the image.
@@ -293,7 +294,7 @@ function makeMat(name) {
       `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;\n\tmapN.xy += ( texture2D( fineNormal, vNormalMapUv * vec2( ${FS} ) ).xy * 2.0 - 1.0 ) * 0.8;`));
   };
   PBR[name] = { m, pos: [], nor: [], uv: [], col: [] };
-  texManifest.then(man => { const e = man[name]; if (!e) return;
+  texManifest.then(man => { const e = man[name === 'floor' && FLOOR_PICK ? 'floor_' + FLOOR_PICK : name] || man[name]; if (!e) return;
     const prep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
     if (e.color) texLoader.load('textures/' + e.color, t => { prep(t).colorSpace = THREE.SRGBColorSpace;
       const c2 = drawCanvas(64, g => g.drawImage(t.image, 0, 0, 64, 64)), px = c2.getContext('2d').getImageData(0, 0, 64, 64).data; let sum = 0;
